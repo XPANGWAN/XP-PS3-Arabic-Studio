@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+
+app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
+
+MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(200 * 1024**3)))
+MAX_FILES_IN_REPORT = int(os.getenv("MAX_FILES_IN_REPORT", "500"))
+EXTRACT_TIMEOUT_SECONDS = int(os.getenv("EXTRACT_TIMEOUT_SECONDS", "7200"))
+EXTRACT_BIN = os.getenv("EXTRACTPS3ISO_BIN", "extractps3iso")
+WORK_ROOT = Path(os.getenv("XP_WORK_ROOT", tempfile.gettempdir())) / "xp-ps3-arabic-studio"
+
+
+def parse_param_sfo(path: Path) -> dict[str, Any]:
+    """Read common PARAM.SFO string and integer values without modifying the file."""
+    import struct
+
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"\x00PSF":
+        raise ValueError("PARAM.SFO has an invalid header")
+
+    _, key_offset, data_offset, count = struct.unpack_from("<4sIIII", data, 0)
+    if count > 10000 or 20 + count * 16 > len(data):
+        raise ValueError("PARAM.SFO entry table is invalid")
+
+    result: dict[str, Any] = {}
+    for index in range(count):
+        entry = 20 + index * 16
+        key_rel, fmt, length, max_length, value_rel = struct.unpack_from("<HHIII", data, entry)
+        key_pos = key_offset + key_rel
+        value_pos = data_offset + value_rel
+        if key_pos >= len(data) or value_pos + length > len(data) or length > max_length:
+            continue
+        key_end = data.find(b"\x00", key_pos, min(len(data), key_pos + 256))
+        if key_end < 0:
+            continue
+        key = data[key_pos:key_end].decode("utf-8", "replace")
+        raw = data[value_pos:value_pos + length]
+        if fmt in (0x0204, 0x0004):
+            value: Any = raw.split(b"\x00", 1)[0].decode("utf-8", "replace")
+        elif fmt == 0x0404 and length >= 4:
+            value = struct.unpack_from("<I", raw)[0]
+        else:
+            continue
+        result[key] = value
+    return result
+
+
+def build_report(game_root: Path) -> dict[str, Any]:
+    game_dir = game_root / "PS3_GAME"
+    sfo = game_dir / "PARAM.SFO"
+    if not game_dir.is_dir() or not sfo.is_file():
+        raise ValueError("The extracted image does not contain PS3_GAME/PARAM.SFO")
+
+    metadata = parse_param_sfo(sfo)
+    files: list[dict[str, Any]] = []
+    total_bytes = 0
+    for item in game_dir.rglob("*"):
+        if not item.is_file():
+            continue
+        try:
+            size = item.stat().st_size
+            relative = item.relative_to(game_root).as_posix()
+        except OSError:
+            continue
+        total_bytes += size
+        if len(files) < MAX_FILES_IN_REPORT:
+            files.append({"path": relative, "size": size})
+    files.sort(key=lambda entry: entry["path"].lower())
+
+    return {
+        "status": "extracted",
+        "disc_sfb_found": (game_root / "PS3_DISC.SFB").is_file(),
+        "game_metadata": {
+            key: metadata.get(key)
+            for key in ("TITLE", "TITLE_ID", "CATEGORY", "APP_VER", "VERSION", "SYSTEM_VER", "PS3_SYSTEM_VER")
+            if metadata.get(key) is not None
+        },
+        "file_count_reported": len(files),
+        "file_count_truncated": len(files) == MAX_FILES_IN_REPORT,
+        "game_files_total_bytes": total_bytes,
+        "files": files,
+        "next_step": "Game-specific archive and text-table discovery is not implemented yet.",
+    }
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    binary = shutil.which(EXTRACT_BIN)
+    return {
+        "status": "ok",
+        "extractor": "available" if binary else "missing",
+        "extractor_name": EXTRACT_BIN,
+    }
+
+
+@app.post("/api/v1/inspect-ps3-iso")
+async def inspect_ps3_iso(file: UploadFile = File(...)) -> dict[str, Any]:
+    if not file.filename or Path(file.filename).suffix.lower() != ".iso":
+        raise HTTPException(status_code=400, detail="Choose a .iso file.")
+
+    extractor = shutil.which(EXTRACT_BIN)
+    if not extractor:
+        raise HTTPException(status_code=503, detail="extractps3iso is not installed on this processor.")
+
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(prefix="job-", dir=WORK_ROOT))
+    iso_path = job_dir / "source.iso"
+    output_dir = job_dir / "extracted"
+    output_dir.mkdir()
+
+    size = 0
+    try:
+        with iso_path.open("wb") as target:
+            while chunk := await file.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="ISO exceeds the configured upload limit.")
+                target.write(chunk)
+
+        if size == 0:
+            raise HTTPException(status_code=400, detail="The selected ISO is empty.")
+
+        try:
+            completed = subprocess.run(
+                [extractor, str(iso_path), str(output_dir)],
+                capture_output=True,
+                text=True,
+                timeout=EXTRACT_TIMEOUT_SECONDS,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise HTTPException(status_code=408, detail="PS3 ISO extraction timed out.")
+
+        if completed.returncode != 0:
+            detail = (completed.stderr or completed.stdout or "Extractor failed")[-2000:]
+            raise HTTPException(status_code=422, detail=f"Could not extract this image: {detail}")
+
+        # Some builds create a containing directory. Locate the actual game root safely.
+        candidates = [output_dir, *[p.parent.parent for p in output_dir.rglob("PARAM.SFO")]]
+        game_root = next(
+            (p for p in candidates if (p / "PS3_GAME" / "PARAM.SFO").is_file()),
+            None,
+        )
+        if game_root is None:
+            # Also support an extractor that writes PS3_GAME directly under output_dir.
+            game_root = next(
+                (p.parent.parent for p in output_dir.rglob("PARAM.SFO")
+                 if p.parent.name == "PS3_GAME"),
+                None,
+            )
+        if game_root is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Extraction finished, but a valid PS3_GAME/PARAM.SFO layout was not found. The ISO may be encrypted, incomplete, or unsupported.",
+            )
+
+        report = build_report(game_root)
+        report["source"] = {"filename": Path(file.filename).name, "size": size}
+        report["temporary_job"] = True
+        report["retention"] = "Temporary files are deleted after the response."
+        return report
+    finally:
+        await file.close()
+        shutil.rmtree(job_dir, ignore_errors=True)
