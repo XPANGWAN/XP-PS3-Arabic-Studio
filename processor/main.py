@@ -26,7 +26,7 @@ def parse_param_sfo(path: Path) -> dict[str, Any]:
     if len(data) < 20 or data[:4] != b"\x00PSF":
         raise ValueError("PARAM.SFO has an invalid header")
 
-    _, key_offset, data_offset, count = struct.unpack_from("<4sIIII", data, 0)
+    _, _version, key_offset, data_offset, count = struct.unpack_from("<4sIIII", data, 0)
     if count > 10000 or 20 + count * 16 > len(data):
         raise ValueError("PARAM.SFO entry table is invalid")
 
@@ -146,19 +146,11 @@ async def inspect_ps3_iso(file: UploadFile = File(...)) -> dict[str, Any]:
             detail = (completed.stderr or completed.stdout or "Extractor failed")[-2000:]
             raise HTTPException(status_code=422, detail=f"Could not extract this image: {detail}")
 
-        # Some builds create a containing directory. Locate the actual game root safely.
         candidates = [output_dir, *[p.parent.parent for p in output_dir.rglob("PARAM.SFO")]]
         game_root = next(
             (p for p in candidates if (p / "PS3_GAME" / "PARAM.SFO").is_file()),
             None,
         )
-        if game_root is None:
-            # Also support an extractor that writes PS3_GAME directly under output_dir.
-            game_root = next(
-                (p.parent.parent for p in output_dir.rglob("PARAM.SFO")
-                 if p.parent.name == "PS3_GAME"),
-                None,
-            )
         if game_root is None:
             raise HTTPException(
                 status_code=422,
