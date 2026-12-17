@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090d14">
+  <meta name="description" content="XP PS3 Arabic Studio — analyze PS3 game images and manage Arabic localization projects.">
+  <title>XP PS3 Arabic Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="XP PS3 Arabic Studio home">
+        <span class="brand-mark">XP</span>
+        <span class="brand-copy"><strong>XP STUDIO</strong><small>PS3 ARABIC LAB</small></span>
+      </a>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">◫</span> Overview</button>
+        <button class="nav-item" data-view="analyzer"><span class="nav-icon">⌕</span> ISO Analyzer</button>
+        <button class="nav-item" data-view="translator"><span class="nav-icon">文</span> Translation Lab</button>
+        <button class="nav-item" data-view="projects"><span class="nav-icon">▤</span> Game Projects</button>
+        <button class="nav-item" data-view="builder"><span class="nav-icon">⬡</span> Package Builder</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="engine-card"><span class="status-dot"></span><div><strong>Local workspace</strong><small>Files stay in this browser</small></div></div>
+        <div class="side-foot">XP PS3 ARABIC STUDIO <span>v0.1.0</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="breadcrumb">Workspace <span>/</span> <strong id="crumb">Overview</strong></div>
+        <div class="top-actions"><span class="private-pill"><i></i> PRIVATE PROJECT</span><button class="language-btn" id="langToggle">العربية</button><div class="avatar">XP</div></div>
+      </header>
+
+      <section class="page active" id="dashboard">
+        <div class="welcome-row">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> PLAYSTATION 3 LOCALIZATION WORKSPACE</div><h1>Bring every game<br><em>closer to Arabic.</em></h1><p class="lead">Inspect game images, discover localization assets, and organize translation work in one focused workspace.</p></div>
+          <div class="hero-orbit" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-core">XP<span>PS3</span></div><b class="orbit-tag">LOCALIZATION<br>ENGINE</b></div>
+        </div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="stat-icon">◈</span><small>ACTIVE PROJECTS</small><strong id="projectCount">00</strong><span class="stat-note">Your game workspaces</span></article>
+          <article class="stat-card"><span class="stat-icon">▧</span><small>IMAGES INSPECTED</small><strong id="imageCount">00</strong><span class="stat-note">Local analysis sessions</span></article>
+          <article class="stat-card"><span class="stat-icon">文</span><small>STRINGS TRANSLATED</small><strong>—</strong><span class="stat-note">Translation module planned</span></article>
+        </div>
+        <div class="section-heading"><div><span class="eyebrow">GET STARTED</span><h2>Start a localization project</h2></div><span class="section-index">01 / WORKFLOW</span></div>
+        <div class="action-grid">
+          <button class="action-card featured" data-goto="analyzer"><span class="action-number">01</span><span class="action-symbol">⇧</span><strong>Inspect a game image</strong><small>Select a PS3 ISO and inspect its basic image metadata. Original file remains untouched.</small><span class="action-link">OPEN ISO ANALYZER ↗</span></button>
+          <button class="action-card" data-goto="translator"><span class="action-number">02</span><span class="action-symbol">文</span><strong>Prepare translation files</strong><small>Translation import and bilingual editing are part of the next engine milestone.</small><span class="action-link">OPEN TRANSLATION LAB ↗</span></button>
+          <button class="action-card" data-goto="builder"><span class="action-number">03</span><span class="action-symbol">⬡</span><strong>Build a PS3 package</strong><small>Package creation will activate after format validation and PS3 build tools are integrated.</small><span class="action-link">VIEW BUILD STATUS ↗</span></button>
+        </div>
+        <div class="notice"><span class="notice-icon">i</span><div><strong>Accuracy first</strong><p>PS3 game discs commonly use UDF layouts and game-specific archives. A file extension alone is not enough to identify or safely rebuild a game. This first release does not claim to extract or convert every ISO.</p></div></div>
+      </section>
+
+      <section class="page" id="analyzer">
+        <div class="page-heading"><div><div class="eyebrow">GAME IMAGE INSPECTION</div><h1>ISO <em>Analyzer</em></h1><p class="lead">Load a game image to inspect its file details and prepare a safe analysis report.</p></div><span class="step-badge">MODULE 01</span></div>
+        <div class="upload-panel" id="dropZone">
+          <input type="file" id="isoInput" accept=".iso,application/octet-stream" hidden>
+          <div class="upload-art"><span>⇧</span><i></i></div>
+          <h2>Drop your PS3 ISO here</h2><p>or select a file from your device</p>
+          <button class="primary-btn" id="chooseIso">Choose ISO file <span>↗</span></button>
+          <small class="upload-limit">ISO images are inspected locally. Nothing is uploaded to a server.</small>
+        </div>
+        <div class="file-panel hidden" id="filePanel">
+          <div class="file-top"><div class="file-type">ISO</div><div class="file-info"><strong id="fileName">game.iso</strong><small id="fileMeta">—</small></div><button class="text-btn" id="removeFile">Remove</button></div>
+          <div class="progress-track"><span id="progressBar"></span></div>
+          <div class="analysis-result" id="analysisResult"><span class="status-dot"></span><span id="analysisText">Image selected. Ready for inspection.</span></div>
+          <div class="metadata-grid" id="metadataGrid"></div>
+          <div class="engine-warning"><strong>Format support status</strong><p>This browser build checks file metadata and the ISO 9660 primary volume descriptor when present. Full PS3 UDF 2.50 traversal, encrypted/compressed game archives, and game-specific extraction require the dedicated processing engine and format handlers.</p></div>
+        </div>
+      </section>
+
+      <section class="page" id="translator">
+        <div class="page-heading"><div><div class="eyebrow">LOCALIZATION WORKBENCH</div><h1>Translation <em>Lab</em></h1><p class="lead">A structured workspace for English source strings and Arabic translations.</p></div><span class="step-badge">MODULE 02</span></div>
+        <div class="empty-module"><span class="empty-symbol">文</span><h2>Translation engine is being prepared</h2><p>Next: import supported text tables, preserve placeholders, edit Arabic strings, and export a review file. No game files will be modified until the original format is understood.</p><span class="coming-tag">COMING IN THE NEXT MILESTONE</span></div>
+      </section>
+
+      <section class="page" id="projects">
+        <div class="page-heading"><div><div class="eyebrow">YOUR WORKSPACE</div><h1>Game <em>Projects</em></h1><p class="lead">Keep each title, region, source image, and translation revision organized separately.</p></div><span class="step-badge">MODULE 03</span></div>
+        <div class="project-card"><div class="game-cover">GOW<span>III</span></div><div class="project-details"><span class="project-state">PLANNED PROJECT</span><h2>God of War III</h2><p>PlayStation 3 · Initial target</p><small>Waiting for a verified file analysis and matching translation source.</small></div><span class="project-arrow">↗</span></div>
+      </section>
+
+      <section class="page" id="builder">
+        <div class="page-heading"><div><div class="eyebrow">OUTPUT PIPELINE</div><h1>Package <em>Builder</em></h1><p class="lead">Prepare validated game files for a compatible PS3 output format.</p></div><span class="step-badge">MODULE 04</span></div>
+        <div class="empty-module"><span class="empty-symbol">⬡</span><h2>PKG builder is not enabled yet</h2><p>PKG creation needs verified input files, a compatible disc-to-package layout, correct content metadata, and suitable signing/licensing workflow. It will not generate a fake or incomplete PKG.</p><span class="coming-tag">WAITING FOR BUILD ENGINE</span></div>
+      </section>
+
+      <footer class="footer"><span>XP PS3 ARABIC STUDIO</span><span>BUILT FOR CAREFUL GAME LOCALIZATION</span><span>v0.1.0 · FOUNDATION</span></footer>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
