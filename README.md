@@ -36,3 +36,11 @@ Open `index.html` in a modern browser, or serve the repository with any static w
 - Do not upload copyrighted game images to public repositories.
 - Never distribute game images, proprietary game assets, or license material.
 - A PKG output must only be offered when the selected game layout and lawful signing/licensing workflow are supported.
+
+## Processing API milestone (in progress)
+
+An optional FastAPI service now exists under `processor/`. It uses the external `extractps3iso` utility from [bucanero/ps3iso-utils](https://github.com/bucanero/ps3iso-utils) to extract a user-submitted ISO into a temporary job directory, then inspects the resulting `PS3_GAME/PARAM.SFO` and returns a bounded file manifest. It includes PARAM.SFO parser unit tests and a GitHub Actions check.
+
+The API is **not deployed or connected to the browser UI yet**. It requires a trusted host with `extractps3iso` installed and enough temporary storage. Do not expose it publicly until authentication, quotas, and abuse protection are added. Encrypted/unsupported images may fail extraction. This milestone does not yet inspect game-specific archives, translate files, rebuild games, or generate PKG packages.
+
+See [processor setup and API documentation](processor/README.md).
