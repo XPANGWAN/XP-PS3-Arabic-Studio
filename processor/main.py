@@ -62,6 +62,7 @@ def build_report(game_root: Path) -> dict[str, Any]:
     metadata = parse_param_sfo(sfo)
     files: list[dict[str, Any]] = []
     total_bytes = 0
+    total_files = 0
     for item in game_dir.rglob("*"):
         if not item.is_file():
             continue
@@ -71,6 +72,7 @@ def build_report(game_root: Path) -> dict[str, Any]:
         except OSError:
             continue
         total_bytes += size
+        total_files += 1
         if len(files) < MAX_FILES_IN_REPORT:
             files.append({"path": relative, "size": size})
     files.sort(key=lambda entry: entry["path"].lower())
@@ -83,8 +85,9 @@ def build_report(game_root: Path) -> dict[str, Any]:
             for key in ("TITLE", "TITLE_ID", "CATEGORY", "APP_VER", "VERSION", "SYSTEM_VER", "PS3_SYSTEM_VER")
             if metadata.get(key) is not None
         },
-        "file_count_reported": len(files),
-        "file_count_truncated": len(files) == MAX_FILES_IN_REPORT,
+        "file_count_total": total_files,
+        "file_count_in_manifest": len(files),
+        "file_count_truncated": total_files > len(files),
         "game_files_total_bytes": total_bytes,
         "files": files,
         "next_step": "Game-specific archive and text-table discovery is not implemented yet.",
