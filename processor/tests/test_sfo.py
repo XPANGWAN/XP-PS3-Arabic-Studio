@@ -65,6 +65,43 @@ class DiscDescriptorProbeTests(unittest.TestCase):
             inspect_disc_descriptors(b"short")
 
 
+class IrdMetadataInspectionTests(unittest.TestCase):
+    @staticmethod
+    def make_ird(version=6, title_id="BCES12345", title="Sample Game"):
+        encoded = title.encode("utf-8")
+        length = bytearray()
+        value = len(encoded)
+        while value >= 0x80:
+            length.append((value & 0x7F) | 0x80)
+            value >>= 7
+        length.append(value)
+        return (
+            b"3IRD" + bytes([version]) + title_id.encode("ascii")
+            + bytes(length) + encoded + b"4.21" + b"01.00" + b"01.00"
+        )
+
+    def test_reads_supported_metadata_prefix(self):
+        result = inspect_ird_metadata(self.make_ird())
+        self.assertEqual(result["format"], "3IRD")
+        self.assertEqual(result["version"], 6)
+        self.assertEqual(result["title_id"], "BCES12345")
+        self.assertEqual(result["title"], "Sample Game")
+        self.assertTrue(result["metadata_only"])
+        self.assertTrue(result["limitations"])
+
+    def test_reads_gzip_wrapped_metadata_prefix(self):
+        import gzip
+        result = inspect_ird_metadata(gzip.compress(self.make_ird(version=9)))
+        self.assertEqual(result["version"], 9)
+        self.assertEqual(result["title_id"], "BCES12345")
+
+    def test_rejects_invalid_and_unsupported_ird(self):
+        for payload in (b"", b"not an IRD", self.make_ird(version=5)):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    inspect_ird_metadata(payload)
+
+
 class ParamSfoTests(unittest.TestCase):
     def test_reads_common_string_and_integer_fields(self):
         payload = make_sfo([
