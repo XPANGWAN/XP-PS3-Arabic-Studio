@@ -70,7 +70,7 @@ def extract_psarc_to_zip(source: Path, destination: Path) -> dict[str, Any]:
             stream, entries[0], block_sizes, block_size, archive_size,
             compression, MAX_PSARC_MANIFEST_BYTES,
         )
-        names = manifest.decode("utf-8-sig").replace("\\", "/").replace("\r\\n", "\\n").replace("\r", "\\n").split("\\n")
+        names = manifest.decode("utf-8-sig").replace("\\", "/").replace("\r\n", "\n").replace("\r", "\n").split("\n")
         while names and names[-1] == "":
             names.pop()
         if len(names) != len(entries) - 1 or len(names) != report["entry_count"]:
