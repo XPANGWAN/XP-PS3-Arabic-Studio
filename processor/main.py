@@ -195,7 +195,7 @@ def inspect_psarc_archive(path: Path) -> dict[str, Any]:
         if block_size < 1 or block_size > MAX_PSARC_BLOCK_SIZE:
             raise ValueError("PSARC block size is outside the supported limit")
         table_bytes = entry_count * entry_size
-        if toc_length < 32 + table_bytes or toc_length > archive_size:
+        if toc_length < 32 + table_bytes or toc_length > archive_size or toc_length > 256 * 1024 * 1024:
             raise ValueError("PSARC TOC length is invalid or truncated")
         block_table_bytes = toc_length - 32 - table_bytes
         if block_table_bytes % 2:
@@ -250,6 +250,8 @@ def inspect_psarc_archive(path: Path) -> dict[str, Any]:
         total_uncompressed = 0
         for entry, name in zip(entries[1:], names):
             normalized = name.replace("\\", "/")
+            if flags & 0x02:
+                normalized = normalized.lstrip("/")
             parts = normalized.split("/")
             if not normalized or normalized.startswith("/") or any(part in {"", ".", ".."} for part in parts):
                 raise ValueError("PSARC manifest contains an unsafe or empty path")
