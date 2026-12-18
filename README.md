@@ -42,6 +42,10 @@ Open `index.html` in a modern browser, or serve the repository with any static w
 - Never distribute game images, proprietary game assets, or license material.
 - A PKG output must only be offered when the selected game layout and lawful signing/licensing workflow are supported.
 
+## External tooling compatibility review
+
+A source-based review of candidate PS3 ISO, PSARC, archive, and package tools is maintained in [TOOL-COMPATIBILITY.md](TOOL-COMPATIBILITY.md). It distinguishes documented capabilities from features that still require real-game round-trip tests. No third-party tool is considered integrated or broadly supported based on documentation alone.
+
 ## Processing API milestone (in progress)
 
 An optional FastAPI service now exists under `processor/`. It uses the external `extractps3iso` utility from [bucanero/ps3iso-utils](https://github.com/bucanero/ps3iso-utils) to extract a user-submitted ISO into a temporary job directory, then inspects the resulting `PS3_GAME/PARAM.SFO` and returns a bounded file manifest. It includes PARAM.SFO parser unit tests and a GitHub Actions check.
