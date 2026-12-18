@@ -88,5 +88,22 @@ class ResourceScanTests(unittest.TestCase):
             self.assertEqual(report["resource_rows"][0]["text_status"], "non_utf8_skipped")
 
 
+    def test_malformed_xml_is_reported_without_aborting_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "malformed.zip"
+            self.make_zip(source, [("broken.xml", b"<root><item>broken</root>"), ("ok.txt", b"still works")])
+            report = scan_extracted_zip(source)
+            self.assertEqual(report["resource_rows"][0]["text_status"], "parse_error")
+            self.assertEqual(report["resource_rows"][1]["text_status"], "extracted")
+            self.assertEqual(report["text_files_skipped"], 1)
+
+    def test_allows_explicit_directory_for_implicit_parent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "normal.zip"
+            self.make_zip(source, [("folder/child.txt", b"child"), ("folder/", b"")])
+            report = scan_extracted_zip(source)
+            self.assertEqual(report["file_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
