@@ -24,6 +24,86 @@ EXTRACT_BIN = os.getenv("EXTRACTPS3ISO_BIN", "extractps3iso")
 WORK_ROOT = Path(os.getenv("XP_WORK_ROOT", tempfile.gettempdir())) / "xp-ps3-arabic-studio"
 
 
+
+ISO_SECTOR_SIZE = 2048
+ISO_DESCRIPTOR_START_SECTOR = 16
+ISO_DESCRIPTOR_MAX_SECTORS = 64
+UDF_VRS_MAX_SECTORS = 32
+UDF_ANCHOR_SECTOR = 256
+
+
+def inspect_disc_descriptors(prefix: bytes) -> dict[str, Any]:
+    """Read-only signature probe for ISO 9660 and UDF structures.
+
+    This is a diagnostic only: it does not mount/traverse the filesystem,
+    prove UDF revision compatibility, inspect PS3 encryption regions, or
+    establish that file payloads can be extracted.
+    """
+    if not isinstance(prefix, bytes):
+        raise ValueError("Disc prefix must be bytes")
+    if len(prefix) < (ISO_DESCRIPTOR_START_SECTOR + 1) * ISO_SECTOR_SIZE:
+        raise ValueError("Disc image is too small to contain a volume descriptor")
+
+    iso_descriptors: list[dict[str, Any]] = []
+    for sector_number in range(ISO_DESCRIPTOR_START_SECTOR, ISO_DESCRIPTOR_MAX_SECTORS):
+        start = sector_number * ISO_SECTOR_SIZE
+        end = start + ISO_SECTOR_SIZE
+        if end > len(prefix):
+            break
+        sector = prefix[start:end]
+        if sector[1:6] == b"CD001" and sector[6] == 1:
+            iso_descriptors.append({
+                "sector": sector_number,
+                "type": sector[0],
+            })
+            if sector[0] == 255:
+                break
+
+    udf_identifiers: list[dict[str, Any]] = []
+    for sector_number in range(ISO_DESCRIPTOR_START_SECTOR, UDF_VRS_MAX_SECTORS):
+        start = sector_number * ISO_SECTOR_SIZE
+        end = start + ISO_SECTOR_SIZE
+        if end > len(prefix):
+            break
+        sector = prefix[start:end]
+        identifier = sector[1:6]
+        if identifier in (b"BEA01", b"NSR02", b"NSR03", b"TEA01"):
+            udf_identifiers.append({
+                "sector": sector_number,
+                "identifier": identifier.decode("ascii"),
+            })
+
+    anchor_offset = UDF_ANCHOR_SECTOR * ISO_SECTOR_SIZE
+    anchor_present = len(prefix) >= anchor_offset + ISO_SECTOR_SIZE
+    anchor_tag_valid = False
+    if anchor_present:
+        anchor = prefix[anchor_offset:anchor_offset + ISO_SECTOR_SIZE]
+        tag_id = int.from_bytes(anchor[0:2], "little")
+        checksum = sum(anchor[index] for index in range(16) if index != 4) & 0xFF
+        anchor_tag_valid = tag_id == 2 and anchor[4] == checksum
+
+    return {
+        "sector_size": ISO_SECTOR_SIZE,
+        "iso9660": {
+            "descriptor_count": len(iso_descriptors),
+            "descriptors": iso_descriptors,
+            "present": bool(iso_descriptors),
+        },
+        "udf": {
+            "recognition_identifiers": udf_identifiers,
+            "recognition_sequence_present": any(
+                item["identifier"] in ("NSR02", "NSR03") for item in udf_identifiers
+            ),
+            "anchor_sector_256_present": anchor_present,
+            "anchor_tag_valid": anchor_tag_valid,
+        },
+        "limitations": [
+            "Signature probe only; no directory traversal or UDF revision/profile validation.",
+            "Does not inspect PS3 sector encryption regions or decrypt file payloads.",
+            "Does not validate multi-extent ISO 9660 files or prove extraction compatibility.",
+        ],
+    }
+
 def parse_param_sfo(path: Path) -> dict[str, Any]:
     """Read common PARAM.SFO string and integer values without modifying the file."""
     import struct
