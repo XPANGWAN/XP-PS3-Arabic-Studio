@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile\nfrom fastapi.responses import FileResponse\nfrom starlette.background import BackgroundTask
 
 app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
 
