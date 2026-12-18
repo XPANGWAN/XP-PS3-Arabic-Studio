@@ -104,6 +104,91 @@ def inspect_disc_descriptors(prefix: bytes) -> dict[str, Any]:
         ],
     }
 
+
+MAX_IRD_UPLOAD_BYTES = 2 * 1024 * 1024
+
+
+class _IrdReader:
+    def __init__(self, data: bytes):
+        self.data = data
+        self.offset = 0
+
+    def read(self, size: int) -> bytes:
+        if size < 0 or self.offset + size > len(self.data):
+            raise ValueError("IRD file is truncated")
+        value = self.data[self.offset:self.offset + size]
+        self.offset += size
+        return value
+
+    def read_dotnet_string(self, max_bytes: int = 4096) -> str:
+        length = 0
+        shift = 0
+        for _ in range(5):
+            byte = self.read(1)[0]
+            length |= (byte & 0x7F) << shift
+            if not byte & 0x80:
+                break
+            shift += 7
+        else:
+            raise ValueError("IRD string length prefix is invalid")
+        if length > max_bytes:
+            raise ValueError("IRD string exceeds the size limit")
+        try:
+            return self.read(length).decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ValueError("IRD contains invalid UTF-8 metadata") from exc
+
+
+def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
+    """Inspect only the fixed metadata prefix of an IRD v6-v9 file.
+
+    This deliberately does not claim to validate the IRD CRC, region/file hash
+    tables, or compare hashes against a game dump.
+    """
+    import gzip
+    import zlib
+
+    if not data or len(data) > MAX_IRD_UPLOAD_BYTES:
+        raise ValueError("IRD file is empty or exceeds the 2 MiB limit")
+    payload = data
+    if data[:2] == b"\\x1f\\x8b":
+        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+        try:
+            payload = decoder.decompress(data, MAX_IRD_UPLOAD_BYTES + 1)
+            payload += decoder.flush()
+        except zlib.error as exc:
+            raise ValueError("IRD gzip stream is invalid") from exc
+        if len(payload) > MAX_IRD_UPLOAD_BYTES:
+            raise ValueError("Decompressed IRD exceeds the 2 MiB limit")
+    reader = _IrdReader(payload)
+    if reader.read(4) != b"3IRD":
+        raise ValueError("IRD magic signature is invalid")
+    version = reader.read(1)[0]
+    if version < 6 or version > 9:
+        raise ValueError("Unsupported IRD version; supported metadata versions are 6-9")
+    title_id = reader.read(9).decode("ascii", "strict")
+    title = reader.read_dotnet_string()
+    system_version = reader.read(4).decode("ascii", "strict")
+    game_version = reader.read(5).decode("ascii", "strict")
+    app_version = reader.read(5).decode("ascii", "strict")
+    if not title_id.strip() or any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" for ch in title_id):
+        raise ValueError("IRD title ID is malformed")
+    return {
+        "format": "3IRD",
+        "version": version,
+        "title_id": title_id,
+        "title": title,
+        "system_version": system_version,
+        "game_version": game_version,
+        "app_version": app_version,
+        "metadata_only": True,
+        "limitations": [
+            "Only the metadata prefix was parsed; IRD CRC and hash tables were not validated.",
+            "No file hashes were compared with a game folder or ISO.",
+            "This is not a dump-integrity verdict and does not decrypt disc data.",
+        ],
+    }
+
 def parse_param_sfo(path: Path) -> dict[str, Any]:
     """Read common PARAM.SFO string and integer values without modifying the file."""
     import struct
@@ -489,6 +574,22 @@ async def probe_ps3_iso(file: UploadFile = File(...)) -> dict[str, Any]:
             "bytes_read": len(prefix),
             "read_only": True,
         }
+        return result
+    finally:
+        await file.close()
+
+
+@app.post("/api/v1/inspect-ird")
+async def inspect_ird(file: UploadFile = File(...)) -> dict[str, Any]:
+    if not file.filename or Path(file.filename).suffix.lower() != ".ird":
+        raise HTTPException(status_code=400, detail="Choose an .ird file.")
+    try:
+        data = await file.read(MAX_IRD_UPLOAD_BYTES + 1)
+        try:
+            result = inspect_ird_metadata(data)
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        result["source"] = {"filename": Path(file.filename).name, "bytes_read": len(data)}
         return result
     finally:
         await file.close()
