@@ -101,6 +101,11 @@ class ParamSfoTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     decode_xml_resource(payload)
 
+    def test_xml_decoder_limits_nesting_depth(self):
+        payload = (b"<n>" * 258) + b"deep" + (b"</n>" * 258)
+        with self.assertRaisesRegex(ValueError, "nesting is too deep"):
+            decode_xml_resource(payload)
+
     def test_rejects_invalid_magic(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "PARAM.SFO"
