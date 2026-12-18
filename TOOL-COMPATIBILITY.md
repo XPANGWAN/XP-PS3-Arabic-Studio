@@ -54,3 +54,43 @@ A format adapter may be marked supported only after all of the following pass:
 - https://github.com/maxton/GameArchives
 - https://github.com/primetime43/PkgLens
 - https://www.psdevwiki.com/ps3/index.php?title=PlayStation_archive_(PSARC)
+
+## PS3 disc filesystem findings (second review)
+
+PS3 disc handling should not be reduced to the statement 'PS3 uses UDF'. The reviewed examples show that some PS3 images are hybrid: ISO 9660 descriptors begin at sector 16 and UDF 2.50 descriptors at sector 256, with both trees describing the same files. A documented Tales of Xillia image also contains a file larger than 2 GiB represented by multiple consecutive ISO 9660 directory records; a correct reader must merge multi-extent records rather than treating each extent as a separate file.
+
+PS3 Blu-ray images also carry a sector-region table. The filesystem structure can be readable while some file data sectors are encrypted; decrypted dumps may retain a region table that still labels regions as encrypted. Therefore, region-table flags alone must not be treated as proof that a file is ciphertext, and a readable directory tree must not be treated as proof that every file payload is usable.
+
+### Additional candidates and references
+
+| Component | What upstream documents | Decision |
+|---|---|---|
+| [VideoGameFileSystemParser](https://github.com/purelogiccode/VideoGameFileSystemParser) | MIT-licensed .NET parser library; its platform table lists PS3 with UDF first and ISO 9660 fallback. | Interesting UDF research candidate, but very small project footprint and no PS3 real-image validation found in this review. Do not make it a production dependency until independently tested. |
+| [libudfread](https://code.videolan.org/videolan/libudfread) | LGPL-2.0-or-later UDF reader maintained by VideoLAN; package documentation says it reads UDF filesystems from devices and image files. | Mature generic UDF reader candidate for a small native helper. The reviewed package page does not prove PS3 UDF 2.50 profile compatibility or PS3 hybrid-disc edge-case coverage; test before adoption. |
+| [FlexBy420/pyird](https://github.com/FlexBy420/pyird) | MIT-licensed validator for PS3 JB folders and decrypted ISO backups against IRD metadata, with file-level integrity verification. | Strong candidate for post-extraction integrity validation when a matching IRD exists. It is not a filesystem extractor and does not decrypt an ISO. |
+| [infinitykkj/PS3-PKG-Module extract_iso.py](https://github.com/infinitykkj/PS3-PKG-Module/blob/main/extract_iso.py) | Python ISO 9660 reader/extractor supporting Joliet and selective extraction; its own header says ISO inputs are assumed decrypted. | Useful source for understanding a lightweight ISO 9660 implementation, but not a UDF implementation and not a substitute for the existing PS3-aware extractor without extensive review. |
+| [vs-sr-dev/ps3-talesofxillia-doc](https://github.com/vs-sr-dev/ps3-talesofxillia-doc/blob/main/docs/02-the-disc.md) | Detailed measured example of a PS3 hybrid ISO, region table, and ISO 9660 multi-extent file. | Valuable real-image technical reference and fixture-design guide; not a general-purpose library. |
+
+### Revised filesystem strategy
+
+1. Keep bucanero/ps3iso-utils as the first extraction/rebuild candidate because it is specifically built around PS3 ISO workflows and already backs the current processor endpoint.
+2. Do not write a second custom UDF reader yet. First test the existing extractor on legally obtained, known-good decrypted images from more than one title and record exact tool version, exit code, output tree, PARAM.SFO metadata, file counts, and byte totals.
+3. Add independent validation using IRD where a matching IRD is available; report 'not verified' when no matching IRD exists rather than treating extraction success as integrity proof.
+4. Keep a separate read-only filesystem probe as a future diagnostic adapter. Evaluate libudfread and VideoGameFileSystemParser against the same fixtures before selecting one.
+5. Test ISO 9660 multi-extent handling explicitly, including a synthetic fixture with multiple extents and a large-file size, even if the production extractor normally hides that detail.
+6. Preserve original ISO bytes and never attempt to decrypt, patch, or rewrite sectors as part of the read-only inspection path.
+
+### Current repository implementation gaps found during code review
+
+- The current API delegates disc parsing to extractps3iso; it does not independently inspect the ISO 9660/UDF descriptors or PS3 region table.
+- The current inventory classifies resources by filename extension only. It does not identify binary formats by magic signatures.
+- The ISO inspection endpoint deletes its temporary extracted tree after returning the report. This is appropriate for a disposable inspection endpoint, but a later translation workflow will need an explicit, authenticated job workspace with quotas, retention limits, and cleanup; it cannot assume the extracted files remain available.
+- A successful extractor exit plus PS3_GAME/PARAM.SFO discovery is only an extraction/layout check, not an IRD integrity check and not proof that the game boots.
+
+## Additional source links
+
+- https://github.com/purelogiccode/VideoGameFileSystemParser
+- https://code.videolan.org/videolan/libudfread
+- https://github.com/FlexBy420/pyird
+- https://github.com/infinitykkj/PS3-PKG-Module/blob/main/extract_iso.py
+- https://github.com/vs-sr-dev/ps3-talesofxillia-doc/blob/main/docs/02-the-disc.md
