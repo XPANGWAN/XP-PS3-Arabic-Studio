@@ -136,3 +136,10 @@ Candidates reviewed:
 - **PkgLens**: modern PS3 toolkit including PSARC inspection/extraction, but a .NET-based desktop/CLI project; deployment and command-line integration would need a separate audit.
 
 Decision: do not select a single PSARC implementation as a universal PS3 solution yet. First build a small compatibility corpus covering zlib, LZMA, Oodle/other compression flags, encrypted game-specific variants, and preservation of archive entry IDs/order. Initial integration should be read-only listing/extraction with per-entry limits and path validation; repacking must remain disabled until round-trip tests prove byte/layout expectations for each supported variant.
+
+
+## PSARC inspector implementation status (fifth review)
+
+The processor now has a read-only `/api/v1/inspect-psarc` endpoint. It parses the PSARC v1.4 32-byte header and 30-byte TOC entries, reads the 16-bit block-size table, decodes the first manifest entry using zlib blocks, checks per-file path MD5 digests, validates relative manifest paths, and returns a bounded index. It accepts zlib-compressed or raw blocks for the manifest. It explicitly rejects encrypted archives, LZMA archives, unknown flags, unsupported TOC layouts, malformed manifests, and unsafe/duplicate paths. No game payloads are extracted or modified and no archive rebuild is implemented. Synthetic unit tests are not a substitute for real PS3 archive fixtures.
+
+Format references: [PS3 Developer Wiki](https://www.psdevwiki.com/ps3/PlayStation_archive_%28PSARC%29), [RocksmithToolkit PSARC reader](https://github.com/rscustom/rocksmith-custom-song-toolkit/blob/master/RocksmithToolkitLib/PSARC/PSARC.cs), and [libPSARC format notes](https://github-wiki-see.page/m/GaticusHax/libPSARC/wiki/Documentation-libPSARC-PSARC-File-Format).
