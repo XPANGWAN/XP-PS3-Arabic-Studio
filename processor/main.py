@@ -108,7 +108,8 @@ def inspect_disc_descriptors(prefix: bytes) -> dict[str, Any]:
 
 MAX_IRD_UPLOAD_BYTES = 2 * 1024 * 1024
 MAX_IRD_INFLATED_BYTES = 64 * 1024 * 1024
-MAX_IRD_FILE_RECORDS = 1_000_000
+MAX_IRD_FILE_RECORDS = 200_000
+MAX_JB_VERIFY_RESULT_ROWS = 5_000
 MAX_JB_ZIP_UPLOAD_BYTES = 8 * 1024 * 1024 * 1024
 MAX_JB_ZIP_ENTRIES = 200_000
 MAX_JB_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024 * 1024
@@ -370,6 +371,8 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
     offset_to_file = {entry["first_extent"]: entry for entry in iso_files}
     if not iso_files:
         raise ValueError("IRD embedded ISO header could not provide file paths")
+    if len(expected_records) > MAX_IRD_FILE_RECORDS:
+        raise ValueError("IRD file count exceeds the verification limit")
 
     expected_paths: dict[str, tuple[int, bytes]] = {}
     for offset, digest in expected_records:
@@ -424,11 +427,13 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
 
         ok_count = invalid_count = missing_count = 0
         results = []
+        actual_bytes_hashed = 0
         for key, (offset, expected_md5) in expected_paths.items():
             info = member_map.get(key)
             if info is None:
                 missing_count += 1
-                results.append({"path": key, "sector": offset, "status": "missing"})
+                if len(results) < MAX_JB_VERIFY_RESULT_ROWS:
+                    results.append({"path": key, "sector": offset, "status": "missing"})
                 continue
             digest = hashlib.md5(usedforsecurity=False)
             actual_size = 0
@@ -438,6 +443,9 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
                     if not chunk:
                         break
                     actual_size += len(chunk)
+                    actual_bytes_hashed += len(chunk)
+                    if actual_bytes_hashed > MAX_JB_ZIP_UNCOMPRESSED_BYTES:
+                        raise ValueError("Total bytes hashed exceed the verification limit")
                     if actual_size > info.file_size:
                         raise ValueError("ZIP member expanded beyond its declared size")
                     digest.update(chunk)
@@ -448,13 +456,14 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
             else:
                 ok_count += 1
                 status = "ok"
-            results.append({
-                "path": key,
+            if len(results) < MAX_JB_VERIFY_RESULT_ROWS:
+                results.append({
+                    "path": key,
                 "sector": offset,
                 "size": actual_size,
                 "md5": digest.hexdigest(),
-                "status": status,
-            })
+                    "status": status,
+                })
 
         expected_keys = set(expected_paths)
         extras = sorted(path for path in member_map if path not in expected_keys)
@@ -470,7 +479,7 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
             "extra_files": extras[:500],
             "extra_file_count": len(extras),
             "results": results[:5000],
-            "results_truncated": len(results) > 5000,
+            "results_truncated": len(expected_paths) > MAX_JB_VERIFY_RESULT_ROWS,
             "limitations": [
                 "Validation compares file payload MD5 values using paths resolved from the IRD embedded ISO header.",
                 "This ZIP workflow validates JB-folder files only; it does not validate encrypted ISO sectors or region hashes.",
