@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, parse_param_sfo
+from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, parse_param_sfo
 
 
 def make_sfo(entries):
@@ -26,6 +26,43 @@ def make_sfo(entries):
     header = struct.pack("<4sIIII", b"\0PSF", 0x00000101, key_table_offset, data_table_offset, len(records))
     table = b"".join(struct.pack("<HHIII", *record) for record in records)
     return header + table + keys + values
+
+
+class DiscDescriptorProbeTests(unittest.TestCase):
+    @staticmethod
+    def make_prefix():
+        payload = bytearray(257 * 2048)
+        # ISO 9660 primary volume descriptor at sector 16.
+        pvd = 16 * 2048
+        payload[pvd:pvd + 7] = bytes([1]) + b"CD001" + bytes([1])
+        # UDF volume recognition sequence markers.
+        payload[17 * 2048 + 1:17 * 2048 + 6] = b"BEA01"
+        payload[18 * 2048 + 1:18 * 2048 + 6] = b"NSR03"
+        payload[19 * 2048 + 1:19 * 2048 + 6] = b"TEA01"
+        # Valid UDF anchor descriptor tag header at sector 256.
+        anchor = 256 * 2048
+        payload[anchor:anchor + 2] = (2).to_bytes(2, "little")
+        payload[anchor + 4] = sum(payload[anchor + i] for i in range(16) if i != 4) & 0xFF
+        return bytes(payload)
+
+    def test_detects_iso9660_and_udf_signatures_without_claiming_full_support(self):
+        report = inspect_disc_descriptors(self.make_prefix())
+        self.assertTrue(report["iso9660"]["present"])
+        self.assertEqual(report["iso9660"]["descriptors"][0]["type"], 1)
+        self.assertTrue(report["udf"]["recognition_sequence_present"])
+        self.assertTrue(report["udf"]["anchor_sector_256_present"])
+        self.assertTrue(report["udf"]["anchor_tag_valid"])
+        self.assertTrue(any("Signature probe only" in item for item in report["limitations"]))
+
+    def test_reports_missing_udf_and_rejects_too_short_prefix(self):
+        payload = bytearray(257 * 2048)
+        pvd = 16 * 2048
+        payload[pvd:pvd + 7] = bytes([1]) + b"CD001" + bytes([1])
+        report = inspect_disc_descriptors(bytes(payload))
+        self.assertTrue(report["iso9660"]["present"])
+        self.assertFalse(report["udf"]["recognition_sequence_present"])
+        with self.assertRaisesRegex(ValueError, "too small"):
+            inspect_disc_descriptors(b"short")
 
 
 class ParamSfoTests(unittest.TestCase):
