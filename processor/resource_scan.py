@@ -216,7 +216,7 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
                             text_files_skipped += 1
                     except (
                         UnicodeDecodeError, json.JSONDecodeError, ValueError, zipfile.BadZipFile,
-                        csv.Error, RecursionError, RuntimeError, OSError,
+                        csv.Error, RecursionError, RuntimeError, OSError, SyntaxError, EOFError, NotImplementedError,
                     ):
                         row["text_status"] = "parse_error"
                         text_files_skipped += 1
