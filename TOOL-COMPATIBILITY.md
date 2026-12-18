@@ -108,3 +108,16 @@ Sources:
 - https://github.com/FlexBy420/pyird
 - https://github.com/Zarh/ird_tools
 - https://github.com/ifcaro/PS3-ISO-Rebuilder
+
+
+## IRD-to-JB file verification implementation review
+
+A further source-level review of [FlexBy420/pyird](https://github.com/FlexBy420/pyird) confirmed the practical mapping strategy: parse the gzip-compressed ISO header embedded in the IRD, map each IRD sector key to the ISO directory entry's first extent, normalize the relative path, then compare the file payload MD5. Its validator supports both extracted JB folders and decrypted ISO files. The XP processor implements a bounded ZIP/JB-folder variant of this workflow; it does not vendor pyird modules or claim encrypted-ISO validation. pyird is MIT-licensed; its license was reviewed as part of compatibility research.
+
+Relevant upstream implementation areas reviewed:
+- `core/ird.py`: IRD record parsing, embedded header/footer, sector keys, CRC32.
+- `core/iso.py`: ISO9660/Joliet embedded-header traversal and first extents.
+- `core/validator.py`: sector-key-to-path mapping and file-level MD5 comparison.
+- `utils/gzip.py`: embedded gzip payload handling.
+
+This review is an implementation reference, not a claim that every PS3 filesystem variation is supported. ISO9660/Joliet parsing, multi-extent handling, generated license-file exceptions, and real-world IRD compatibility still require validation against real game dumps.
