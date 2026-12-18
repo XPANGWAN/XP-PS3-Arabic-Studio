@@ -121,3 +121,18 @@ Relevant upstream implementation areas reviewed:
 - `utils/gzip.py`: embedded gzip payload handling.
 
 This review is an implementation reference, not a claim that every PS3 filesystem variation is supported. ISO9660/Joliet parsing, multi-extent handling, generated license-file exceptions, and real-world IRD compatibility still require validation against real game dumps.
+
+
+## PSARC archive support review (fourth review)
+
+PSARC is a real multi-game PS3 archive format, but archive-container support must be separated from support for the files stored inside it. The PS3 Developer Wiki documents PSARC listing and extraction tools and warns that rebuilding should preserve original file IDs/order; deleting or reordering entries can displace IDs. This matters for safe translation/repacking workflows.
+
+Candidates reviewed:
+- **AlexAltea/psarc-tool**: open-source C/C++ command-line port of the Open PSARC PS3 extractor. Documented operations include listing entries and extracting all or selected file-ID ranges. A source/build and compression-variant audit is still required before choosing it as a backend.
+- **MilchRatchet/PSArcInterface**: C++20 library/CLI with pack and unpack modes. Its README names tested Ratchet & Clank PS3 titles, but says the API is unstable and the test coverage is limited to unpacking for some titles.
+- **maxton/GameArchives**: C# multi-format reader supporting PSARC with zlib and lzma mentioned in the format overview, but its README says only zlib-compressed PSARC archives are currently supported; LGPL-3.0.
+- **ShadelessFox/psarc**: viewer/CLI with list and extract commands; GPL-3.0, so adopting or embedding it would impose licensing considerations.
+- **UnPSARC**: MIT-licensed extractor/repacker; README says PS3 compatibility for Uncharted and The Last of Us is untested and some archives require Oodle support.
+- **PkgLens**: modern PS3 toolkit including PSARC inspection/extraction, but a .NET-based desktop/CLI project; deployment and command-line integration would need a separate audit.
+
+Decision: do not select a single PSARC implementation as a universal PS3 solution yet. First build a small compatibility corpus covering zlib, LZMA, Oodle/other compression flags, encrypted game-specific variants, and preservation of archive entry IDs/order. Initial integration should be read-only listing/extraction with per-entry limits and path validation; repacking must remain disabled until round-trip tests prove byte/layout expectations for each supported variant.
