@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import zipfile
 import os
 import shutil
 import subprocess
@@ -106,6 +107,11 @@ def inspect_disc_descriptors(prefix: bytes) -> dict[str, Any]:
 
 
 MAX_IRD_UPLOAD_BYTES = 2 * 1024 * 1024
+MAX_IRD_INFLATED_BYTES = 64 * 1024 * 1024
+MAX_IRD_FILE_RECORDS = 1_000_000
+MAX_JB_ZIP_UPLOAD_BYTES = 8 * 1024 * 1024 * 1024
+MAX_JB_ZIP_ENTRIES = 200_000
+MAX_JB_ZIP_UNCOMPRESSED_BYTES = 200 * 1024 * 1024 * 1024
 
 
 class _IrdReader:
@@ -130,32 +136,116 @@ class _IrdReader:
         return int.from_bytes(self.read(8), "little")
 
 
-def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
-    """Parse IRD v6-v9 structure and validate its trailing CRC32."""
+def _inflate_ird_blob(data: bytes, label: str) -> bytes:
+    import zlib
+    if not data:
+        return b""
+    if data[:2] != b"\x1f\x8b":
+        if len(data) > MAX_IRD_INFLATED_BYTES:
+            raise ValueError(f"IRD {label} exceeds the size limit")
+        return data
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        output = decoder.decompress(data, MAX_IRD_INFLATED_BYTES + 1)
+        if len(output) > MAX_IRD_INFLATED_BYTES or decoder.unconsumed_tail:
+            raise ValueError(f"IRD {label} exceeds the decompressed size limit")
+        output += decoder.flush()
+    except zlib.error as exc:
+        raise ValueError(f"IRD {label} gzip stream is invalid") from exc
+    if len(output) > MAX_IRD_INFLATED_BYTES or not decoder.eof or decoder.unused_data:
+        raise ValueError(f"IRD {label} gzip stream is incomplete or too large")
+    return output
+
+
+def _parse_ird_iso_header(header_blob: bytes) -> list[dict[str, Any]]:
+    """Read the embedded ISO9660/Joliet header used to map sector keys to paths."""
+    import struct
+
+    data = _inflate_ird_blob(header_blob, "embedded ISO header")
+    block = 2048
+    descriptor = None
+    encoding = "ascii"
+    for sector_index in range(16, min(80, len(data) // block)):
+        sector = data[sector_index * block:(sector_index + 1) * block]
+        if len(sector) != block or sector[1:6] != b"CD001":
+            break
+        if sector[0] == 2:
+            descriptor, encoding = sector, "utf-16-be"
+            break
+        if sector[0] == 1 and descriptor is None:
+            descriptor, encoding = sector, "ascii"
+        if sector[0] == 255:
+            break
+    if descriptor is None:
+        raise ValueError("IRD embedded header has no ISO9660 volume descriptor")
+
+    root = descriptor[156:190]
+    if len(root) < 34 or root[0] < 34:
+        raise ValueError("IRD embedded ISO root directory record is invalid")
+    root_extent = struct.unpack_from("<I", root, 2)[0]
+    root_size = struct.unpack_from("<I", root, 10)[0]
+    files: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    visited: set[tuple[int, int]] = set()
+
+    def read_directory(extent: int, size: int, parent: str, depth: int) -> None:
+        if depth > 64:
+            raise ValueError("IRD embedded ISO directory nesting is too deep")
+        key = (extent, size)
+        if key in visited:
+            return
+        visited.add(key)
+        start = extent * block
+        if start > len(data) or size > len(data) - start:
+            raise ValueError("IRD embedded ISO directory is outside the header data")
+        directory = data[start:start + size]
+        pos = 0
+        while pos < len(directory):
+            length = directory[pos]
+            if length == 0:
+                pos = ((pos // block) + 1) * block
+                continue
+            record = directory[pos:pos + length]
+            if len(record) != length or length < 34 or record[32] > length - 33:
+                raise ValueError("IRD embedded ISO directory record is malformed")
+            name_bytes = record[33:33 + record[32]]
+            if encoding == "utf-16-be":
+                name = name_bytes.decode("utf-16-be", "replace")
+            else:
+                name = name_bytes.decode("ascii", "replace")
+            name = name.split(";", 1)[0].rstrip("\x00")
+            flags = record[25]
+            child_extent = struct.unpack_from("<I", record, 2)[0]
+            child_size = struct.unpack_from("<I", record, 10)[0]
+            if not (flags & 0x02 and name in ("", ".", "..")) and name not in ("", ".", ".."):
+                path = f"{parent}/{name}" if parent else name
+                if flags & 0x02:
+                    read_directory(child_extent, child_size, path, depth + 1)
+                else:
+                    if path not in files:
+                        files[path] = {
+                            "name": path,
+                            "first_extent": child_extent,
+                            "extents": [(child_extent, child_size)],
+                            "size": child_size,
+                        }
+                        order.append(path)
+                    else:
+                        files[path]["extents"].append((child_extent, child_size))
+                        files[path]["size"] += child_size
+            pos += length
+
+    read_directory(root_extent, root_size, "", 0)
+    return [files[name] for name in order]
+
+
+def inspect_ird_metadata(data: bytes, include_records: bool = False) -> dict[str, Any]:
+    """Parse IRD v6-v9, validate its CRC32, and optionally resolve ISO file paths."""
     import zlib
 
-    max_inflated = 64 * 1024 * 1024
-    max_files = 1_000_000
     if not data or len(data) > MAX_IRD_UPLOAD_BYTES:
         raise ValueError("IRD file is empty or exceeds the 2 MiB upload limit")
-
-    payload = data
-    if data[:2] == b"\x1f\x8b":
-        decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
-        try:
-            payload = decoder.decompress(data, max_inflated + 1)
-            if len(payload) > max_inflated or decoder.unconsumed_tail:
-                raise ValueError("Decompressed IRD exceeds the 64 MiB limit")
-            payload += decoder.flush()
-        except zlib.error as exc:
-            raise ValueError("IRD gzip stream is invalid") from exc
-        if len(payload) > max_inflated:
-            raise ValueError("Decompressed IRD exceeds the 64 MiB limit")
-        if not decoder.eof or decoder.unused_data:
-            raise ValueError("IRD gzip stream is incomplete or contains trailing data")
-    if len(payload) > max_inflated:
-        raise ValueError("IRD exceeds the 64 MiB processing limit")
-
+    payload = _inflate_ird_blob(data, "container")
     reader = _IrdReader(payload)
     if reader.read(4) != b"3IRD":
         raise ValueError("IRD magic signature is invalid")
@@ -171,17 +261,16 @@ def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
         app_version = reader.read(5).decode("ascii")
     except UnicodeDecodeError as exc:
         raise ValueError("IRD contains invalid text metadata") from exc
-
     if not title_id.strip() or any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" for ch in title_id):
         raise ValueError("IRD title ID is malformed")
 
     version_id = reader.read_u32() if version == 7 else None
     header_length = reader.read_u32()
-    if header_length > max_inflated:
+    if header_length > MAX_IRD_INFLATED_BYTES:
         raise ValueError("IRD embedded header exceeds the size limit")
-    reader.read(header_length)
+    header_blob = reader.read(header_length)
     footer_length = reader.read_u32()
-    if footer_length > max_inflated:
+    if footer_length > MAX_IRD_INFLATED_BYTES:
         raise ValueError("IRD embedded footer exceeds the size limit")
     reader.read(footer_length)
 
@@ -192,15 +281,17 @@ def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
         reader.read(16)
 
     file_count = reader.read_u32()
-    if file_count > max_files:
+    if file_count > MAX_IRD_FILE_RECORDS:
         raise ValueError("IRD file count exceeds the processing limit")
+    file_records = []
     previous_offset = -1
     for _ in range(file_count):
         sector_offset = reader.read_u64()
-        reader.read(16)
+        file_hash = reader.read(16)
         if sector_offset < previous_offset:
             raise ValueError("IRD file sector offsets are not ordered")
         previous_offset = sector_offset
+        file_records.append((sector_offset, file_hash))
 
     reader.read_u32()
     if version == 9:
@@ -209,7 +300,6 @@ def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
     if version < 9:
         reader.read(115)
     reader.read_u32()
-
     if reader.offset + 4 != len(payload):
         raise ValueError("IRD has an invalid length or unexpected trailing data")
     stored_crc = reader.read_u32()
@@ -217,7 +307,7 @@ def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
     if stored_crc != calculated_crc:
         raise ValueError("IRD CRC32 checksum does not match")
 
-    return {
+    result = {
         "format": "3IRD",
         "version": version,
         "title_id": title_id,
@@ -232,11 +322,159 @@ def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
         "structure_valid": True,
         "metadata_only": True,
         "limitations": [
-            "IRD structure and CRC32 were checked, but file and region hashes were not compared with a game dump.",
-            "The mapping between IRD sector offsets and extracted file paths has not been implemented.",
-            "This does not verify encrypted ISO sectors or decrypt disc data.",
+            "File-level MD5 comparison is not performed by this metadata endpoint.",
+            "The embedded ISO header is parsed only when the validator requests path mapping.",
+            "Encrypted ISO sectors are not decrypted.",
         ],
     }
+    if include_records:
+        result["_file_records"] = file_records
+        result["_iso_files"] = _parse_ird_iso_header(header_blob)
+    return result
+
+
+def _normalize_ird_path(path: str) -> str:
+    normalized = path.replace("\\", "/").strip("/").lower()
+    parts = []
+    for part in normalized.split("/"):
+        if part.endswith("."):
+            part = part.rstrip(".")
+        elif part.endswith("_"):
+            part = part[:-1]
+        parts.append(part)
+    return "/".join(part for part in parts if part)
+
+
+def _zip_member_path(name: str) -> str | None:
+    import re
+    import stat
+    from pathlib import PurePosixPath
+
+    if "\\" in name or "\x00" in name:
+        raise ValueError("ZIP contains an unsafe path")
+    path = PurePosixPath(name)
+    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+        raise ValueError("ZIP contains an unsafe path")
+    if re.match(r"^[A-Za-z]:", name):
+        raise ValueError("ZIP contains a drive-qualified path")
+    return str(path)
+
+
+def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]:
+    import hashlib
+    import zipfile
+
+    ird = inspect_ird_metadata(ird_data, include_records=True)
+    expected_records = ird.pop("_file_records")
+    iso_files = ird.pop("_iso_files")
+    offset_to_file = {entry["first_extent"]: entry for entry in iso_files}
+    if not iso_files:
+        raise ValueError("IRD embedded ISO header could not provide file paths")
+
+    expected_paths: dict[str, tuple[int, bytes]] = {}
+    for offset, digest in expected_records:
+        iso_entry = offset_to_file.get(offset)
+        if iso_entry is None:
+            raise ValueError(f"IRD sector offset {offset} has no matching embedded ISO file entry")
+        key = _normalize_ird_path(iso_entry["name"])
+        if key in expected_paths:
+            raise ValueError("IRD maps multiple sector records to the same normalized path")
+        expected_paths[key] = (offset, digest)
+
+    with zipfile.ZipFile(zip_path, "r") as archive:
+        infos = archive.infolist()
+        if len(infos) > MAX_JB_ZIP_ENTRIES:
+            raise ValueError("ZIP contains too many entries")
+        total_uncompressed = 0
+        member_map: dict[str, zipfile.ZipInfo] = {}
+        all_paths = []
+        for info in infos:
+            if info.is_dir():
+                continue
+            member = _zip_member_path(info.filename)
+            if member is None:
+                continue
+            mode = (info.external_attr >> 16) & 0xFFFF
+            if (mode & 0o170000) == 0o120000:
+                raise ValueError("ZIP symbolic links are not accepted")
+            if info.file_size < 0 or info.file_size > MAX_JB_ZIP_UNCOMPRESSED_BYTES:
+                raise ValueError("ZIP member exceeds the uncompressed size limit")
+            total_uncompressed += info.file_size
+            if total_uncompressed > MAX_JB_ZIP_UNCOMPRESSED_BYTES:
+                raise ValueError("ZIP exceeds the total uncompressed size limit")
+            key = _normalize_ird_path(member)
+            if key in member_map:
+                raise ValueError("ZIP contains duplicate paths after normalization")
+            member_map[key] = info
+            all_paths.append(key)
+
+        # Accept either the disc root or a single enclosing folder containing it.
+        first_components = {path.split("/", 1)[0] for path in all_paths if "/" in path}
+        if len(first_components) == 1:
+            wrapper = next(iter(first_components))
+            if any(path.startswith(wrapper + "/PS3_GAME/") or path.startswith(wrapper + "/PS3_UPDATE/") for path in all_paths):
+                prefix = wrapper + "/"
+                member_map = {
+                    (key[len(prefix):] if key.startswith(prefix) else key): info
+                    for key, info in member_map.items()
+                }
+
+        ok_count = invalid_count = missing_count = 0
+        results = []
+        for key, (offset, expected_md5) in expected_paths.items():
+            info = member_map.get(key)
+            if info is None:
+                missing_count += 1
+                results.append({"path": key, "sector": offset, "status": "missing"})
+                continue
+            digest = hashlib.md5(usedforsecurity=False)
+            actual_size = 0
+            with archive.open(info, "r") as stream:
+                while True:
+                    chunk = stream.read(4 * 1024 * 1024)
+                    if not chunk:
+                        break
+                    actual_size += len(chunk)
+                    if actual_size > info.file_size:
+                        raise ValueError("ZIP member expanded beyond its declared size")
+                    digest.update(chunk)
+            actual_md5 = digest.digest()
+            if actual_size != info.file_size or actual_md5 != expected_md5:
+                invalid_count += 1
+                status = "invalid"
+            else:
+                ok_count += 1
+                status = "ok"
+            results.append({
+                "path": key,
+                "sector": offset,
+                "size": actual_size,
+                "md5": digest.hexdigest(),
+                "status": status,
+            })
+
+        expected_keys = set(expected_paths)
+        extras = sorted(path for path in member_map if path not in expected_keys)
+        return {
+            "title_id": ird["title_id"],
+            "title": ird["title"],
+            "ird_version": ird["version"],
+            "crc32_valid": ird["crc32_valid"],
+            "checked_files": len(expected_paths),
+            "ok": ok_count,
+            "invalid": invalid_count,
+            "missing": missing_count,
+            "extra_files": extras[:500],
+            "extra_file_count": len(extras),
+            "results": results[:5000],
+            "results_truncated": len(results) > 5000,
+            "limitations": [
+                "Validation compares file payload MD5 values using paths resolved from the IRD embedded ISO header.",
+                "This ZIP workflow validates JB-folder files only; it does not validate encrypted ISO sectors or region hashes.",
+                "Special cases such as generated LIC.DAT replacements are reported as invalid unless their bytes match the IRD exactly.",
+            ],
+        }
+
 
 
 def parse_param_sfo(path: Path) -> dict[str, Any]:
@@ -643,6 +881,48 @@ async def inspect_ird(file: UploadFile = File(...)) -> dict[str, Any]:
         return result
     finally:
         await file.close()
+
+
+@app.post("/api/v1/verify-ird-jb-zip")
+async def verify_ird_jb_zip(
+    ird_file: UploadFile = File(...),
+    game_zip: UploadFile = File(...),
+) -> dict[str, Any]:
+    """Compare a ZIP of a decrypted PS3 JB folder with IRD file hashes."""
+    if not ird_file.filename or Path(ird_file.filename).suffix.lower() != ".ird":
+        raise HTTPException(status_code=400, detail="Choose an .ird file.")
+    if not game_zip.filename or Path(game_zip.filename).suffix.lower() != ".zip":
+        raise HTTPException(status_code=400, detail="Choose a .zip containing the game folder.")
+
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(prefix="ird-verify-", dir=WORK_ROOT))
+    zip_path = job_dir / "game.zip"
+    try:
+        ird_data = await ird_file.read(MAX_IRD_UPLOAD_BYTES + 1)
+        if len(ird_data) > MAX_IRD_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="IRD exceeds the 2 MiB limit.")
+        size = 0
+        with zip_path.open("wb") as target:
+            while chunk := await game_zip.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > MAX_JB_ZIP_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="Game ZIP exceeds the 8 GiB upload limit.")
+                target.write(chunk)
+        try:
+            result = verify_ird_against_jb_zip(ird_data, zip_path)
+        except (ValueError, zipfile.BadZipFile, OSError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        result["source"] = {
+            "ird_filename": Path(ird_file.filename).name,
+            "zip_filename": Path(game_zip.filename).name,
+            "zip_bytes": size,
+            "mode": "decrypted-jb-folder",
+        }
+        return result
+    finally:
+        await ird_file.close()
+        await game_zip.close()
+        shutil.rmtree(job_dir, ignore_errors=True)
 
 
 @app.get("/health")
