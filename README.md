@@ -50,7 +50,7 @@ A source-based review of candidate PS3 ISO, PSARC, archive, and package tools is
 
 An optional FastAPI service now exists under `processor/`. It uses the external `extractps3iso` utility from [bucanero/ps3iso-utils](https://github.com/bucanero/ps3iso-utils) to extract a user-submitted ISO into a temporary job directory, then inspects the resulting `PS3_GAME/PARAM.SFO` and returns a bounded file manifest. It includes PARAM.SFO parser unit tests and a GitHub Actions check.
 
-The API is **not deployed or connected to the browser UI yet**. It requires a trusted host with `extractps3iso` installed and enough temporary storage. Do not expose it publicly until authentication, quotas, and abuse protection are added. Encrypted/unsupported images may fail extraction. This milestone does not yet inspect game-specific archives, translate files, rebuild games, or generate PKG packages.
+The API is **not deployed by this repository**. The static browser UI now includes a configurable PSARC workspace: enter the base URL of a separately deployed FastAPI processor to inspect archives, extract ZIPs, and scan extracted resources. The browser does not contain a hard-coded or hosted processor URL. Deploy the service only on a trusted host with adequate temporary storage, authentication, quotas, and abuse protection. `XP_ALLOWED_ORIGINS` configures browser CORS; use an explicit origin allowlist in production. GitHub Pages itself cannot run FastAPI.
 
 See [processor setup and API documentation](processor/README.md).
 
