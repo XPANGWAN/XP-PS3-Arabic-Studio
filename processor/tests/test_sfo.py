@@ -452,6 +452,22 @@ class PsarcInspectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsafe"):
             self.inspect_bytes(unsafe)
 
+    def test_rejects_path_digest_mismatch_and_truncated_payload(self):
+        bad_digest = bytearray(self.make_archive())
+        bad_digest[32 + 30] ^= 0x01
+        with self.assertRaisesRegex(ValueError, "digest"):
+            self.inspect_bytes(bytes(bad_digest))
+
+        truncated = self.make_archive()[:-1]
+        with self.assertRaisesRegex(ValueError, "outside the archive|truncated"):
+            self.inspect_bytes(truncated)
+
+    def test_rejects_unsupported_toc_entry_layout(self):
+        bad_layout = bytearray(self.make_archive())
+        bad_layout[16:20] = (32).to_bytes(4, "big")
+        with self.assertRaisesRegex(ValueError, "entry size"):
+            self.inspect_bytes(bytes(bad_layout))
+
     def test_rejects_lzma_and_encrypted_archives_explicitly(self):
         lzma_archive = bytearray(self.make_archive())
         lzma_archive[8:12] = b"lzma"
