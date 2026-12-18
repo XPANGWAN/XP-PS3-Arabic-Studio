@@ -26,7 +26,7 @@ pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8787
 ```
 
-Set `EXTRACTPS3ISO_BIN`, `MAX_UPLOAD_BYTES`, `EXTRACT_TIMEOUT_SECONDS`, and `XP_WORK_ROOT` as needed.
+Set `EXTRACTPS3ISO_BIN`, `MAX_UPLOAD_BYTES`, `MAX_FILES_IN_REPORT`, `MAX_ASSET_SAMPLES`, `EXTRACT_TIMEOUT_SECONDS`, and `XP_WORK_ROOT` as needed.
 
 ## API
 
@@ -40,5 +40,5 @@ Interactive API docs are available at `/docs` when the service is running.
 - This service is not deployed by the static GitHub repository. It must be installed on a trusted server with adequate disk space.
 - Bind to localhost or place it behind an authenticated reverse proxy with TLS and upload/rate limits. **Do not expose this endpoint publicly as-is**: authentication, quotas, and abuse protection must be added before public hosting.
 - PS3 disc images may be encrypted or incomplete. Extraction can fail without the correct lawful dump/decryption prerequisites. The service does not bypass encryption or obtain keys.
-- Successful extraction only identifies the disc game folder and common metadata. It does not yet discover game-specific archives, translate text, rebuild a game, sign content, or create a PKG.
+- Successful extraction identifies the disc game folder and common metadata. Asset discovery is currently extension-based and deliberately does not claim to decode proprietary game archives, extract text, translate resources, rebuild a game, sign content, or create a PKG.
 - No ISO, extracted game data, license file, or other game asset is committed to Git.
