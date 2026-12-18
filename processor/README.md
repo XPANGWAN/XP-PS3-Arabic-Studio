@@ -9,6 +9,7 @@ This is an optional server-side processing service. The static website does not 
 - Calls the external `extractps3iso` utility from the PS3 ISO Utilities project.
 - Looks for the extracted `PS3_GAME/PARAM.SFO` layout.
 - Reads common PARAM.SFO string/integer fields and returns a bounded file manifest.
+- Provides a read-only ISO 9660/UDF signature probe (`inspect_disc_descriptors`) for diagnostics and unit tests; this does not mount or traverse either filesystem.
 - Inspects standalone XML and JSON resources and extracts bounded text nodes/strings with stable element paths or RFC 6901 JSON Pointers for translation workflows.
 - Applies reviewed JSON translations by pointer while preserving all other values and the original JSON data structure.
 - Deletes the complete temporary job directory after the response, including on errors.
@@ -44,5 +45,6 @@ Interactive API docs are available at `/docs` when the service is running.
 - This service is not deployed by the static GitHub repository. It must be installed on a trusted server with adequate disk space.
 - Bind to localhost or place it behind an authenticated reverse proxy with TLS and upload/rate limits. **Do not expose this endpoint publicly as-is**: authentication, quotas, and abuse protection must be added before public hosting.
 - PS3 disc images may be encrypted or incomplete. Extraction can fail without the correct lawful dump/decryption prerequisites. The service does not bypass encryption or obtain keys.
+- The ISO descriptor probe only recognizes selected signatures and an anchor tag header; it does not validate a complete UDF 2.50 filesystem, multi-extent files, PS3 region tables, or payload decryption.
 - Successful extraction identifies the disc game folder and common metadata. Asset discovery is extension-based. The resource inspector handles only standalone well-formed XML and JSON. XML rejects DTD/entity declarations; JSON rejects duplicate keys and non-standard numeric constants. Both extract strings without modifying the source. JSON translation application changes only existing string values selected by valid JSON Pointers; the response preserves the data structure and non-translated values, while normalizing output formatting. It does not decode proprietary game archives or binary formats, translate resources automatically, rebuild a game, sign content, or create a PKG.
 - No ISO, extracted game data, license file, or other game asset is committed to Git.
