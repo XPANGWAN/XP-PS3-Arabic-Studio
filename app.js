@@ -80,9 +80,9 @@
   let processorBaseUrl = localStorage.getItem(PSARC_URL_KEY) || "";
   $("processorUrl").value = processorBaseUrl;
   $("saveProcessorUrl").addEventListener("click",()=>{
-    const raw=$("processorUrl").value.trim().replace(/\\/+$/,"");
+    const raw=$("processorUrl").value.trim().replace(/\/+$/,"");
     if(!raw){processorBaseUrl="";localStorage.removeItem(PSARC_URL_KEY);$("psarcStatus").textContent=tmsg("تم مسح عنوان المعالج المحفوظ.","Saved processor address cleared.");return;}
-    try{const parsed=new URL(raw);if(!["http:","https:"].includes(parsed.protocol))throw new Error("scheme");processorBaseUrl=parsed.origin+parsed.pathname.replace(/\\/+$/,"");localStorage.setItem(PSARC_URL_KEY,processorBaseUrl);$("processorUrl").value=processorBaseUrl;$("psarcStatus").textContent=tmsg("تم حفظ عنوان المعالج على هذا الجهاز.","Processor URL saved on this device.");}
+    try{const parsed=new URL(raw);if(!["http:","https:"].includes(parsed.protocol))throw new Error("scheme");processorBaseUrl=parsed.origin+parsed.pathname.replace(/\/+$/,"");localStorage.setItem(PSARC_URL_KEY,processorBaseUrl);$("processorUrl").value=processorBaseUrl;$("psarcStatus").textContent=tmsg("تم حفظ عنوان المعالج على هذا الجهاز.","Processor URL saved on this device.");}
     catch{toast(tmsg("أدخل عنوان HTTP أو HTTPS صالحاً.","Enter a valid HTTP or HTTPS URL."));}
     updatePsarcButtons();
   });
@@ -94,11 +94,11 @@
     psarcFile=file;$("psarcSelected").textContent=file.name+" · "+fmtBytes(file.size);$("psarcStatus").textContent=tmsg("تم اختيار الأرشيف. احفظ عنوان المعالج للمتابعة.","Archive selected. Save the processor URL to continue.");updatePsarcButtons();
   });
   function updatePsarcButtons(){
-    const configured=!!processorBaseUrl && $("processorUrl").value.trim().length>0;
+    const configured=!!processorBaseUrl && $("processorUrl").value.trim().replace(/\\/+$/,"")===processorBaseUrl;
     $("inspectPsarc").disabled=!(configured&&psarcFile);
     $("extractPsarc").disabled=!(configured&&psarcFile);
   }
-  function psarcEndpoint(path){return processorBaseUrl.replace(/\\/+$/,"")+"/api/v1/"+path;}
+  function psarcEndpoint(path){return processorBaseUrl.replace(/\/+$/,"")+"/api/v1/"+path;}
   async function psarcRequest(path){
     if(!processorBaseUrl){toast(tmsg("أدخل عنوان المعالج واحفظه أولاً.","Enter and save the processor URL first."));return;}
     if(!psarcFile){toast(tmsg("اختر ملف PSARC أولاً.","Choose a PSARC archive first."));return;}
@@ -114,7 +114,7 @@
       }else{
         const blob=await response.blob();const disposition=response.headers.get("Content-Disposition")||"";
         const match=disposition.match(/filename="?([^";]+)"?/i);
-        const filename=match?match[1]:psarcFile.name.replace(/\\.psarc$/i,"")+".extracted.zip";
+        const filename=match?match[1]:psarcFile.name.replace(/\.psarc$/i,"")+".extracted.zip";
         const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
         status.textContent=tmsg("اكتمل الاستخراج وبدأ تنزيل ZIP.","Extraction completed and ZIP download started.");
       }
