@@ -224,6 +224,14 @@ def inspect_psarc_archive(path: Path) -> dict[str, Any]:
                 raise ValueError("PSARC TOC entry references a missing block-size record")
             if entry["offset"] < toc_length or entry["offset"] > archive_size:
                 raise ValueError("PSARC TOC entry data offset is outside the data region")
+            stored_total = 0
+            remaining = entry["length"]
+            for block_size_record in block_sizes[entry["block_index"]:entry["block_index"] + chunks]:
+                expected_chunk = min(block_size, remaining)
+                stored_total += block_size_record or expected_chunk
+                remaining -= expected_chunk
+            if entry["offset"] + stored_total > archive_size:
+                raise ValueError("PSARC entry block data is truncated or outside the archive")
 
         if flags & 0x04:
             raise ValueError("Encrypted PSARC archives are not supported by this inspector")
