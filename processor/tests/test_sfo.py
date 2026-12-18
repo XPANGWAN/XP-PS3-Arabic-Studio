@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import build_report, discover_assets, parse_param_sfo
+from main import build_report, decode_xml_resource, discover_assets, parse_param_sfo
 
 
 def make_sfo(entries):
@@ -83,6 +83,23 @@ class ParamSfoTests(unittest.TestCase):
         self.assertEqual(report["category_counts"]["other"], 1)
         self.assertEqual(report["category_counts"]["text_config"], 1)
         self.assertIn("not decoded", report["note"])
+
+    def test_extracts_xml_text_nodes_with_stable_element_paths(self):
+        result = decode_xml_resource(
+            b'<Root><Text id="greeting">Hello</Text><Menu>Start<Hint>Press X</Hint></Menu></Root>'
+        )
+        self.assertEqual(result["format"], "xml")
+        self.assertEqual(result["root"], "Root")
+        self.assertEqual(result["entry_count"], 3)
+        self.assertEqual(result["entries"][0], {"path": "/Root/Text", "text": "Hello"})
+        self.assertEqual(result["entries"][1], {"path": "/Root/Menu", "text": "Start"})
+        self.assertEqual(result["entries"][2], {"path": "/Root/Menu/Hint", "text": "Press X"})
+
+    def test_xml_decoder_rejects_malformed_dtd_and_empty_resources(self):
+        for payload in (b"", b"<root>", b'<!DOCTYPE root [<!ENTITY x "boom">]><root>&x;</root>'):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    decode_xml_resource(payload)
 
     def test_rejects_invalid_magic(self):
         with tempfile.TemporaryDirectory() as tmp:
