@@ -30,6 +30,8 @@ def extract_psarc_to_zip(source: Path, destination: Path) -> dict[str, Any]:
     already validated manifest, and per-file/aggregate expansion is bounded.
     """
     report = inspect_psarc_archive(source)
+    if report["files_truncated"]:
+        raise ValueError("PSARC has more entries than the current bounded extraction manifest supports")
     archive_size = source.stat().st_size
     with source.open("rb") as stream:
         header = stream.read(32)
@@ -82,7 +84,7 @@ def extract_psarc_to_zip(source: Path, destination: Path) -> dict[str, Any]:
                 # The report is intentionally capped; do not silently omit entries.
                 if file_id >= len(report["files"]):
                     raise ValueError("PSARC contains more entries than the extraction index can safely represent")
-                if row["file_id"] != file_id or row["path"] != manifest_name.lstrip("/") if flags & 0x02 else row["path"] != manifest_name:
+                if row["file_id"] != file_id or row["path"] != (manifest_name.lstrip("/") if flags & 0x02 else manifest_name):
                     raise ValueError("PSARC manifest order does not match its validated file index")
                 length = entry["length"]
                 if length > MAX_PSARC_EXTRACT_FILE_BYTES:
