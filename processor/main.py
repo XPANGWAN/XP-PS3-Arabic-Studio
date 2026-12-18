@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 from typing import Any
+import xml.etree.ElementTree as ET
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 
@@ -14,6 +15,8 @@ app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(200 * 1024**3)))
 MAX_FILES_IN_REPORT = int(os.getenv("MAX_FILES_IN_REPORT", "500"))
 MAX_ASSET_SAMPLES = int(os.getenv("MAX_ASSET_SAMPLES", "30"))
+MAX_TEXT_RESOURCE_BYTES = int(os.getenv("MAX_TEXT_RESOURCE_BYTES", str(5 * 1024 * 1024)))
+MAX_XML_TEXT_ENTRIES = int(os.getenv("MAX_XML_TEXT_ENTRIES", "20000"))
 EXTRACT_TIMEOUT_SECONDS = int(os.getenv("EXTRACT_TIMEOUT_SECONDS", "7200"))
 EXTRACT_BIN = os.getenv("EXTRACTPS3ISO_BIN", "extractps3iso")
 WORK_ROOT = Path(os.getenv("XP_WORK_ROOT", tempfile.gettempdir())) / "xp-ps3-arabic-studio"
@@ -108,6 +111,66 @@ def discover_assets(files: list[dict[str, Any]]) -> dict[str, Any]:
     for entry in files:
         add_asset_to_inventory(inventory, entry["path"])
     return finish_asset_inventory(inventory)
+
+
+
+def decode_xml_resource(data: bytes) -> dict[str, Any]:
+    """Safely extract translatable XML text nodes; this does not rewrite game files."""
+    if not data:
+        raise ValueError("XML resource is empty")
+    if len(data) > MAX_TEXT_RESOURCE_BYTES:
+        raise ValueError("XML resource exceeds the configured size limit")
+    probe = data[: min(len(data), 4096)].upper()
+    if b"<!DOCTYPE" in probe or b"<!ENTITY" in probe:
+        raise ValueError("XML declarations with DTD/entities are not accepted")
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as exc:
+        raise ValueError(f"Invalid XML resource: {exc}") from exc
+
+    entries: list[dict[str, str]] = []
+
+    def visit(element: ET.Element, parent_path: str) -> None:
+        tag = str(element.tag)
+        segment = tag.split("}", 1)[-1]
+        path = f"{parent_path}/{segment}"
+        if element.text and element.text.strip():
+            entries.append({"path": path, "text": element.text})
+        if len(entries) > MAX_XML_TEXT_ENTRIES:
+            raise ValueError("XML resource contains too many text entries")
+        for child in list(element):
+            visit(child, path)
+            if child.tail and child.tail.strip():
+                entries.append({"path": path + "/#tail", "text": child.tail})
+                if len(entries) > MAX_XML_TEXT_ENTRIES:
+                    raise ValueError("XML resource contains too many text entries")
+
+    visit(root, "")
+    return {
+        "format": "xml",
+        "root": str(root.tag).split("}", 1)[-1],
+        "entry_count": len(entries),
+        "entries": entries,
+        "note": "Text extraction only. Original XML is unchanged; game-specific references and binary resources are not inferred.",
+    }
+
+
+@app.post("/api/v1/inspect-resource")
+async def inspect_text_resource(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Inspect a supported standalone XML resource without extracting archives."""
+    if not file.filename or Path(file.filename).suffix.lower() != ".xml":
+        raise HTTPException(status_code=400, detail="Only standalone .xml resources are supported.")
+    try:
+        data = await file.read(MAX_TEXT_RESOURCE_BYTES + 1)
+        try:
+            decoded = decode_xml_resource(data)
+        except ValueError as exc:
+            status = 413 if "size limit" in str(exc) else 422
+            raise HTTPException(status_code=status, detail=str(exc)) from exc
+        decoded["source"] = {"filename": Path(file.filename).name, "size": len(data)}
+        return decoded
+    finally:
+        await file.close()
 
 
 def build_report(game_root: Path) -> dict[str, Any]:
