@@ -313,6 +313,41 @@ async def inspect_text_resource(file: UploadFile = File(...)) -> dict[str, Any]:
         await file.close()
 
 
+@app.post("/api/v1/apply-json-translations")
+async def apply_json_resource_translations(
+    file: UploadFile = File(...),
+    translations: UploadFile = File(...),
+) -> dict[str, Any]:
+    """Apply a JSON object of RFC 6901 pointer -> translated string values."""
+    try:
+        if not file.filename or Path(file.filename).suffix.lower() != ".json":
+            raise HTTPException(status_code=400, detail="The source resource must be a .json file.")
+        if not translations.filename or Path(translations.filename).suffix.lower() != ".json":
+            raise HTTPException(status_code=400, detail="The translations file must be a .json file.")
+
+        source_data = await file.read(MAX_TEXT_RESOURCE_BYTES + 1)
+        translations_data = await translations.read(MAX_TEXT_RESOURCE_BYTES + 1)
+        if len(source_data) > MAX_TEXT_RESOURCE_BYTES or len(translations_data) > MAX_TEXT_RESOURCE_BYTES:
+            raise HTTPException(status_code=413, detail="Source or translations file exceeds the configured size limit.")
+
+        try:
+            mapping = json.loads(translations_data.decode("utf-8-sig"))
+            if not isinstance(mapping, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in mapping.items()):
+                raise ValueError("Translations must be a JSON object containing string pointer keys and string values.")
+            result = apply_json_translations(source_data, mapping)
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        result["source"] = {
+            "filename": Path(file.filename).name,
+            "translations_filename": Path(translations.filename).name,
+        }
+        return result
+    finally:
+        await file.close()
+        await translations.close()
+
+
 def build_report(game_root: Path) -> dict[str, Any]:
     game_dir = game_root / "PS3_GAME"
     sfo = game_dir / "PARAM.SFO"
