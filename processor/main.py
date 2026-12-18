@@ -257,9 +257,10 @@ def inspect_psarc_archive(path: Path) -> dict[str, Any]:
         seen = set()
         total_uncompressed = 0
         for entry, name in zip(entries[1:], names):
-            normalized = name.replace("\\", "/")
-            if flags & 0x02:
-                normalized = normalized.lstrip("/")
+            manifest_path = name.replace("\\", "/")
+            if hashlib.md5(manifest_path.encode("utf-8"), usedforsecurity=False).digest() != entry["name_digest"]:
+                raise ValueError("PSARC path digest does not match its TOC entry")
+            normalized = manifest_path.lstrip("/") if flags & 0x02 else manifest_path
             parts = normalized.split("/")
             if not normalized or normalized.startswith("/") or any(part in {"", ".", ".."} for part in parts):
                 raise ValueError("PSARC manifest contains an unsafe or empty path")
@@ -269,8 +270,6 @@ def inspect_psarc_archive(path: Path) -> dict[str, Any]:
             if key in seen:
                 raise ValueError("PSARC manifest contains duplicate paths")
             seen.add(key)
-            if hashlib.md5(normalized.encode("utf-8"), usedforsecurity=False).digest() != entry["name_digest"]:
-                raise ValueError("PSARC path digest does not match its TOC entry")
             total_uncompressed += entry["length"]
             rows.append({
                 "file_id": entry["index"] - 1,
