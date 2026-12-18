@@ -12,9 +12,12 @@ import xml.etree.ElementTree as ET
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.middleware.cors import CORSMiddleware
 from starlette.background import BackgroundTask
 
 app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
+
+# Browser access is configurable for deployments; set XP_ALLOWED_ORIGINS to a\n# comma-separated allowlist in production. The wildcard default eases local testing.\n_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("XP_ALLOWED_ORIGINS", "*").split(",") if origin.strip()]\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=_ALLOWED_ORIGINS,\n    allow_credentials=False,\n    allow_methods=["GET", "POST", "OPTIONS"],\n    allow_headers=["*"],\n)
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(200 * 1024**3)))
 MAX_FILES_IN_REPORT = int(os.getenv("MAX_FILES_IN_REPORT", "500"))
