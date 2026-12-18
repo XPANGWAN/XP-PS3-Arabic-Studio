@@ -36,6 +36,7 @@ Set `EXTRACTPS3ISO_BIN`, `MAX_UPLOAD_BYTES`, `MAX_FILES_IN_REPORT`, `MAX_ASSET_S
 
 - `GET /health` — service and extractor availability.
 - `POST /api/v1/probe-ps3-iso` — reads at most the first 257 × 2048-byte sectors of a `.iso` and reports selected ISO 9660/UDF signatures. This is a diagnostic signature probe, not a filesystem mount, full UDF 2.50 validator, encryption detector, or extractor.
+- `POST /api/v1/inspect-psarc` — multipart field `file`, containing a `.psarc` archive (maximum 8 GiB). Reads the PSARC v1.4 30-byte TOC layout, decompresses the zlib manifest, checks path digests and safe paths, and returns a bounded file index. This is read-only; LZMA and encrypted archives are explicitly rejected.
 - `POST /api/v1/inspect-ird` — multipart field `file`, containing an `.ird` file (maximum 2 MiB). Parses versions 6–9, validates structure and CRC32, and reports region/file hash counts.
 - `POST /api/v1/verify-ird-jb-zip` — multipart fields `ird_file` (`.ird`, maximum 2 MiB) and `game_zip` (ZIP of a decrypted JB game folder, maximum 8 GiB). Resolves sector offsets through the IRD embedded ISO header, then compares each expected file's MD5. Reports OK, invalid, missing, and extra files. ZIP paths are checked and archive contents are streamed without extracting them to disk; expanded archive data is capped at 60 GiB.
 - `POST /api/v1/inspect-ps3-iso` — multipart form field named `file`, containing a `.iso`.
@@ -65,3 +66,8 @@ The processor test suite includes synthetic ISO9660 directory records embedded i
 - IRD v6-v9 structure and CRC32 checks.
 
 These deterministic unit tests cover ISO9660 and Joliet path decoding, multi-extent file mapping, wrapper-folder case handling, and ZIP safety. They are not substitutes for validation against user-supplied real IRD/game dumps.
+
+
+### PSARC inspector test coverage
+
+Synthetic PSARC fixtures verify v1.4 header/TOC parsing, zlib manifest decoding, file-path digest matching, bounded file indexing, unsafe manifest-path rejection, and explicit rejection of LZMA/encrypted archives. These tests do not establish compatibility with every retail PSARC variant or validate file payloads beyond the manifest/index.
