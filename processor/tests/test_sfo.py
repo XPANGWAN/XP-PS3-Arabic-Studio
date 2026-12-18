@@ -1,4 +1,5 @@
 import struct
+import main
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,8 +58,15 @@ class ParamSfoTests(unittest.TestCase):
             (game / "USRDIR" / "font.fnt").write_bytes(b"font")
             (game / "USRDIR" / "data.psarc").write_bytes(b"archive")
             (game / "USRDIR" / "logo.dds").write_bytes(b"image")
-            report = build_report(root)
+            previous_limit = main.MAX_FILES_IN_REPORT
+            main.MAX_FILES_IN_REPORT = 1
+            try:
+                report = build_report(root)
+            finally:
+                main.MAX_FILES_IN_REPORT = previous_limit
         self.assertEqual(report["game_metadata"]["TITLE"], "Another Game")
+        self.assertEqual(report["file_count_in_manifest"], 1)
+        self.assertEqual(report["asset_discovery"]["scanned_file_count"], report["file_count_total"])
         self.assertEqual(report["game_metadata"]["TITLE_ID"], "BLES12345")
         counts = report["asset_discovery"]["category_counts"]
         self.assertEqual(counts["text_config"], 1)
