@@ -1,10 +1,14 @@
 import struct
 import main
 import tempfile
+import gzip
+import hashlib
+import io
+import zipfile
 import unittest
 from pathlib import Path
 
-from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, inspect_ird_metadata, parse_param_sfo
+from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, inspect_ird_metadata, parse_param_sfo, verify_ird_against_jb_zip
 
 
 def make_sfo(entries):
@@ -125,6 +129,112 @@ class IrdMetadataInspectionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     inspect_ird_metadata(payload)
 
+
+
+class IrdGameFolderVerificationTests(unittest.TestCase):
+    @staticmethod
+    def iso_record(extent, size, name, is_dir=False):
+        raw_name = name if isinstance(name, bytes) else name.encode("ascii")
+        length = 33 + len(raw_name) + (1 if len(raw_name) % 2 == 0 else 0)
+        record = bytearray(length)
+        record[0] = length
+        record[2:6] = extent.to_bytes(4, "little")
+        record[10:14] = size.to_bytes(4, "little")
+        record[25] = 0x02 if is_dir else 0
+        record[28:30] = (1).to_bytes(2, "little")
+        record[30:32] = (1).to_bytes(2, "little")
+        record[32] = len(raw_name)
+        record[33:33 + len(raw_name)] = raw_name
+        return bytes(record)
+
+    @classmethod
+    def make_embedded_iso_header(cls):
+        sector_size = 2048
+        image = bytearray(24 * sector_size)
+        pvd = 16 * sector_size
+        image[pvd] = 1
+        image[pvd + 1:pvd + 6] = b"CD001"
+        image[pvd + 6] = 1
+        root = cls.iso_record(20, sector_size, b"\x00", True)
+        image[pvd + 156:pvd + 156 + len(root)] = root
+
+        def directory(entries):
+            data = b"".join(entries)
+            return data + bytes(sector_size - len(data))
+
+        image[20 * sector_size:21 * sector_size] = directory([
+            cls.iso_record(20, sector_size, b"\x00", True),
+            cls.iso_record(20, sector_size, b"\x01", True),
+            cls.iso_record(21, sector_size, "PS3_GAME", True),
+        ])
+        image[21 * sector_size:22 * sector_size] = directory([
+            cls.iso_record(21, sector_size, b"\x00", True),
+            cls.iso_record(20, sector_size, b"\x01", True),
+            cls.iso_record(22, sector_size, "USRDIR", True),
+        ])
+        image[22 * sector_size:23 * sector_size] = directory([
+            cls.iso_record(22, sector_size, b"\x00", True),
+            cls.iso_record(21, sector_size, b"\x01", True),
+            cls.iso_record(23, 11, "hello.txt;1"),
+        ])
+        return gzip.compress(bytes(image))
+
+    @classmethod
+    def make_ird(cls, file_bytes=b"Hello World"):
+        import zlib
+        header = cls.make_embedded_iso_header()
+        payload = bytearray(b"3IRD" + bytes([6]) + b"BCES12345")
+        payload.extend(bytes([len(b"Sample Game")]) + b"Sample Game")
+        payload.extend(b"4.21" + b"01.00" + b"01.00")
+        payload.extend(len(header).to_bytes(4, "little") + header)
+        payload.extend((0).to_bytes(4, "little"))
+        payload.extend(bytes([0]))
+        payload.extend((1).to_bytes(4, "little"))
+        payload.extend((23).to_bytes(8, "little"))
+        payload.extend(hashlib.md5(file_bytes, usedforsecurity=False).digest())
+        payload.extend((0).to_bytes(4, "little"))
+        payload.extend(bytes(115 + 32))
+        payload.extend((123).to_bytes(4, "little"))
+        payload.extend((zlib.crc32(payload) & 0xFFFFFFFF).to_bytes(4, "little"))
+        return bytes(payload)
+
+    def make_zip(self, entries):
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for name, content in entries.items():
+                archive.writestr(name, content)
+        output.seek(0)
+        temp = tempfile.NamedTemporaryFile(suffix=".zip", delete=False)
+        temp.write(output.read())
+        temp.close()
+        self.addCleanup(Path(temp.name).unlink, missing_ok=True)
+        return Path(temp.name)
+
+    def test_verifies_jb_file_hash_by_embedded_iso_path(self):
+        content = b"Hello World"
+        zip_path = self.make_zip({"PS3_GAME/USRDIR/hello.txt": content})
+        result = verify_ird_against_jb_zip(self.make_ird(content), zip_path)
+        self.assertEqual(result["title_id"], "BCES12345")
+        self.assertEqual(result["checked_files"], 1)
+        self.assertEqual(result["ok"], 1)
+        self.assertEqual(result["invalid"], 0)
+        self.assertEqual(result["missing"], 0)
+        self.assertEqual(result["results"][0]["path"], "PS3_GAME/USRDIR/hello.txt")
+
+    def test_reports_invalid_missing_and_extra_files(self):
+        zip_path = self.make_zip({
+            "Disc/PS3_GAME/USRDIR/hello.txt": b"Changed",
+            "Disc/extra.bin": b"extra",
+        })
+        result = verify_ird_against_jb_zip(self.make_ird(), zip_path)
+        self.assertEqual(result["invalid"], 1)
+        self.assertEqual(result["missing"], 0)
+        self.assertEqual(result["extra_file_count"], 1)
+
+    def test_rejects_zip_path_traversal(self):
+        zip_path = self.make_zip({"../escape.txt": b"bad"})
+        with self.assertRaisesRegex(ValueError, "unsafe path"):
+            verify_ird_against_jb_zip(self.make_ird(), zip_path)
 
 
 class ParamSfoTests(unittest.TestCase):
