@@ -94,3 +94,17 @@ PS3 Blu-ray images also carry a sector-region table. The filesystem structure ca
 - https://github.com/FlexBy420/pyird
 - https://github.com/infinitykkj/PS3-PKG-Module/blob/main/extract_iso.py
 - https://github.com/vs-sr-dev/ps3-talesofxillia-doc/blob/main/docs/02-the-disc.md
+
+## IRD verification research (third review)
+
+The PS3 Developer Wiki describes IRD v6-v9 as metadata plus compressed header/footer data, region hashes, per-file MD5 hashes keyed by sector offsets, PIC data, and a trailing CRC. IRD is used to verify the files inside a dump; it is not equivalent to hashing the whole ISO. The metadata prefix includes TITLE_ID, TITLE, PS3_SYSTEM_VER, VERSION, and APP_VER.
+
+A relevant existing implementation candidate is [FlexBy420/pyird](https://github.com/FlexBy420/pyird), which is MIT-licensed and documents validation of JB folders and decrypted ISO backups by comparing file-level MD5 values against IRD entries. It also supports local/online IRD lookup. Its documented app is a desktop GUI; a reusable CLI/API contract has not yet been established, so this project must not pretend it can invoke it as a backend library.
+
+The processor now exposes a deliberately limited IRD metadata-prefix inspector for v6-v9. It is useful for identity matching and rejecting malformed headers only. It is NOT an IRD integrity validator: it does not parse or verify the full hash table, CRC, encrypted region metadata, or compare game files. Full verification remains blocked until a tested parser and a reliable mapping from IRD sector keys to extracted file paths are integrated.
+
+Sources:
+- https://www.psdevwiki.com/ps3/index.php?title=IRD
+- https://github.com/FlexBy420/pyird
+- https://github.com/Zarh/ird_tools
+- https://github.com/ifcaro/PS3-ISO-Rebuilder
