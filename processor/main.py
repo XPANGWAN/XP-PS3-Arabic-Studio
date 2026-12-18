@@ -120,7 +120,7 @@ def decode_xml_resource(data: bytes) -> dict[str, Any]:
         raise ValueError("XML resource is empty")
     if len(data) > MAX_TEXT_RESOURCE_BYTES:
         raise ValueError("XML resource exceeds the configured size limit")
-    probe = data[: min(len(data), 4096)].upper()
+    probe = data.upper()
     if b"<!DOCTYPE" in probe or b"<!ENTITY" in probe:
         raise ValueError("XML declarations with DTD/entities are not accepted")
     try:
@@ -130,7 +130,9 @@ def decode_xml_resource(data: bytes) -> dict[str, Any]:
 
     entries: list[dict[str, str]] = []
 
-    def visit(element: ET.Element, parent_path: str) -> None:
+    def visit(element: ET.Element, parent_path: str, depth: int = 0) -> None:
+        if depth > 256:
+            raise ValueError("XML resource nesting is too deep")
         tag = str(element.tag)
         segment = tag.split("}", 1)[-1]
         path = f"{parent_path}/{segment}"
@@ -139,7 +141,7 @@ def decode_xml_resource(data: bytes) -> dict[str, Any]:
         if len(entries) > MAX_XML_TEXT_ENTRIES:
             raise ValueError("XML resource contains too many text entries")
         for child in list(element):
-            visit(child, path)
+            visit(child, path, depth + 1)
             if child.tail and child.tail.strip():
                 entries.append({"path": path + "/#tail", "text": child.tail})
                 if len(entries) > MAX_XML_TEXT_ENTRIES:
