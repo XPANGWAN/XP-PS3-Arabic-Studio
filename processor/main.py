@@ -75,24 +75,39 @@ def classify_asset(path: str) -> str:
     return "other"
 
 
-def discover_assets(files: list[dict[str, Any]]) -> dict[str, Any]:
-    counts = {category: 0 for category in (*ASSET_EXTENSIONS.keys(), "other")}
-    samples: dict[str, list[str]] = {category: [] for category in counts}
-    extensions: dict[str, int] = {}
-    for entry in files:
-        path = entry["path"]
-        category = classify_asset(path)
-        counts[category] += 1
-        if len(samples[category]) < MAX_ASSET_SAMPLES:
-            samples[category].append(path)
-        suffix = Path(path).suffix.lower() or "[no extension]"
-        extensions[suffix] = extensions.get(suffix, 0) + 1
+def new_asset_inventory() -> dict[str, Any]:
+    categories = (*ASSET_EXTENSIONS.keys(), "other")
     return {
-        "category_counts": counts,
-        "sample_paths": samples,
-        "extension_counts": dict(sorted(extensions.items())),
-        "note": "Categories are extension-based discovery hints only; contents are not decoded or translated.",
+        "category_counts": {category: 0 for category in categories},
+        "sample_paths": {category: [] for category in categories},
+        "extension_counts": {},
+        "scanned_file_count": 0,
     }
+
+
+def add_asset_to_inventory(inventory: dict[str, Any], path: str) -> None:
+    category = classify_asset(path)
+    inventory["category_counts"][category] += 1
+    samples = inventory["sample_paths"][category]
+    if len(samples) < MAX_ASSET_SAMPLES:
+        samples.append(path)
+    suffix = Path(path).suffix.lower() or "[no extension]"
+    extensions = inventory["extension_counts"]
+    extensions[suffix] = extensions.get(suffix, 0) + 1
+    inventory["scanned_file_count"] += 1
+
+
+def finish_asset_inventory(inventory: dict[str, Any]) -> dict[str, Any]:
+    inventory["extension_counts"] = dict(sorted(inventory["extension_counts"].items()))
+    inventory["note"] = "Categories are extension-based discovery hints only; contents are not decoded or translated."
+    return inventory
+
+
+def discover_assets(files: list[dict[str, Any]]) -> dict[str, Any]:
+    inventory = new_asset_inventory()
+    for entry in files:
+        add_asset_to_inventory(inventory, entry["path"])
+    return finish_asset_inventory(inventory)
 
 
 def build_report(game_root: Path) -> dict[str, Any]:
@@ -105,6 +120,7 @@ def build_report(game_root: Path) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     total_bytes = 0
     total_files = 0
+    asset_inventory = new_asset_inventory()
     for item in game_dir.rglob("*"):
         if not item.is_file():
             continue
@@ -115,6 +131,7 @@ def build_report(game_root: Path) -> dict[str, Any]:
             continue
         total_bytes += size
         total_files += 1
+        add_asset_to_inventory(asset_inventory, relative)
         if len(files) < MAX_FILES_IN_REPORT:
             files.append({"path": relative, "size": size})
     files.sort(key=lambda entry: entry["path"].lower())
@@ -132,7 +149,7 @@ def build_report(game_root: Path) -> dict[str, Any]:
         "file_count_truncated": total_files > len(files),
         "game_files_total_bytes": total_bytes,
         "files": files,
-        "asset_discovery": discover_assets(files),
+        "asset_discovery": finish_asset_inventory(asset_inventory),
         "next_step": "Inspect candidate resources with a format-specific decoder before editing or rebuilding them.",
     }
 
