@@ -81,7 +81,7 @@
   $("processorUrl").value = processorBaseUrl;
   $("saveProcessorUrl").addEventListener("click",()=>{
     const raw=$("processorUrl").value.trim().replace(/\/+$/,"");
-    if(!raw){processorBaseUrl="";localStorage.removeItem(PSARC_URL_KEY);$("psarcStatus").textContent=tmsg("تم مسح عنوان المعالج المحفوظ.","Saved processor address cleared.");return;}
+    if(!raw){processorBaseUrl="";localStorage.removeItem(PSARC_URL_KEY);$("psarcStatus").textContent=tmsg("تم مسح عنوان المعالج المحفوظ.","Saved processor address cleared.");updatePsarcButtons();return;}
     try{const parsed=new URL(raw);if(!["http:","https:"].includes(parsed.protocol))throw new Error("scheme");processorBaseUrl=parsed.origin+parsed.pathname.replace(/\/+$/,"");localStorage.setItem(PSARC_URL_KEY,processorBaseUrl);$("processorUrl").value=processorBaseUrl;$("psarcStatus").textContent=tmsg("تم حفظ عنوان المعالج على هذا الجهاز.","Processor URL saved on this device.");}
     catch{toast(tmsg("أدخل عنوان HTTP أو HTTPS صالحاً.","Enter a valid HTTP or HTTPS URL."));}
     updatePsarcButtons();
@@ -129,7 +129,7 @@
     const body=$("psarcRows");body.replaceChildren();
     rows.forEach(row=>{
       const tr=document.createElement("tr");
-      [row.file_id??"—",row.path??"—",fmtBytes(Number(row.size||0)),row.blocks??"—"].forEach(value=>{const td=document.createElement("td");td.textContent=String(value);tr.append(td);});
+      [row.file_id??"—",row.path??"—",fmtBytes(Number(row.size||0)),row.compressed_blocks??"—"].forEach(value=>{const td=document.createElement("td");td.textContent=String(value);tr.append(td);});
       body.append(tr);
     });
     if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.textContent=tmsg("لم يتم إرجاع صفوف ملفات.","No file rows were returned.");tr.append(td);body.append(tr);}
