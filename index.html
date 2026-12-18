@@ -128,6 +128,24 @@
         <div class="analyzer-aside"><div class="aside-card"><span class="aside-index">01</span><h3 data-i18n="whatWeCheck">ما الذي نفحصه؟</h3><ul><li data-i18n="checkName">اسم الملف وحجمه</li><li data-i18n="checkHeader">توقيع ترويسة أولي</li><li data-i18n="checkFormat">مؤشر ISO 9660 عند توفره</li><li data-i18n="checkOriginal">سلامة الملف الأصلي</li></ul></div><div class="aside-card aside-warning"><svg><use href="#i-info"/></svg><div><b data-i18n="limitedAnalysis">تحليل تمهيدي</b><p data-i18n="limitedDesc">هذا الفحص لا يستخرج محتويات ألعاب PS3 ولا يحلل بنية UDF الكاملة.</p></div></div></div>
       </div>
       <div class="file-panel hidden" id="filePanel"><div class="file-panel-head"><div class="file-ident"><span class="file-badge">ISO</span><div><b id="fileName">game.iso</b><small id="fileMeta">—</small></div></div><button class="remove-file" id="removeFile" data-i18n="removeFile">إزالة الملف</button></div><div class="progress-track"><span id="progressBar"></span></div><div class="analysis-result"><span class="result-dot"></span><span id="analysisText" data-i18n="readyInspection">تم اختيار الملف. جاهز للفحص.</span></div><div class="metadata-grid" id="metadataGrid"></div><div class="engine-warning"><svg><use href="#i-info"/></svg><div><b data-i18n="formatSupport">حالة دعم الصيغ</b><p data-i18n="formatSupportDesc">يتحقق إصدار المتصفح من بيانات الملف ومؤشر ISO 9660 عند وجوده. تحليل UDF 2.50 واستخراج أرشيفات الألعاب يتطلبان محرك المعالجة المخصص.</p></div></div></div>
+      <div class="psarc-workbench">
+        <div class="workbench-head"><div><span class="section-kicker">PSARC RESOURCE PIPELINE</span><h2 data-i18n="psarcTitle">مختبر أرشيف PSARC</h2><p data-i18n="psarcDesc">افحص فهرس الأرشيف أو استخرج ملفاته باستخدام معالج XP المخصص.</p></div><span class="module-chip" data-i18n="backendRequired">BACKEND REQUIRED</span></div>
+        <div class="psarc-config">
+          <label for="processorUrl" data-i18n="processorUrlLabel">عنوان المعالج (Backend URL)</label>
+          <div class="psarc-config-row"><input id="processorUrl" type="url" inputmode="url" placeholder="https://your-processor.example.com" autocomplete="url"><button class="btn-quiet" id="saveProcessorUrl" data-i18n="saveAddress">حفظ العنوان</button></div>
+          <small data-i18n="processorUrlHint">أدخل عنوان خادم FastAPI المنشور، دون إضافة مسار API. لا يوجد خادم مستضاف مرفق حالياً.</small>
+        </div>
+        <div class="psarc-actions">
+          <input id="psarcInput" type="file" accept=".psarc" hidden>
+          <button class="btn-primary" id="choosePsarc"><svg><use href="#i-upload"/></svg><span data-i18n="choosePsarc">اختيار ملف PSARC</span></button>
+          <button class="btn-quiet" id="inspectPsarc" disabled data-i18n="inspectPsarc">فحص الفهرس</button>
+          <button class="btn-quiet" id="extractPsarc" disabled data-i18n="extractPsarc">استخراج ZIP</button>
+        </div>
+        <div class="psarc-selected" id="psarcSelected" data-i18n="noPsarcSelected">لم يتم اختيار أرشيف بعد.</div>
+        <div class="psarc-status" id="psarcStatus" role="status" aria-live="polite" data-i18n="psarcWaiting">بانتظار إعداد عنوان المعالج واختيار ملف.</div>
+        <div class="psarc-results hidden" id="psarcResults"><div class="psarc-results-head"><b data-i18n="psarcReport">تقرير فحص PSARC</b><span id="psarcSummary"></span></div><div class="psarc-table-wrap"><table class="psarc-table"><thead><tr><th>FILE ID</th><th>PATH</th><th>SIZE</th><th>BLOCKS</th></tr></thead><tbody id="psarcRows"></tbody></table></div><small data-i18n="psarcReportLimit">يعرض التقرير حتى 5000 صف؛ الفحص لا يعني أن كل موارد اللعبة قابلة للتعريب.</small></div>
+        <div class="psarc-limitations" data-i18n="psarcLimitations">الحدود الحالية: PSARC v1.4، ضغط Zlib أو Raw فقط. الأرشيفات المشفرة وLZMA وإعادة بناء PSARC غير مدعومة.</div>
+      </div>
     </section>
 
     <section class="view" id="translator">
