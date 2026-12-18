@@ -389,6 +389,34 @@ async def extract_psarc(file: UploadFile = File(...)) -> FileResponse:
         await file.close()
 
 
+@app.post("/api/v1/scan-psarc-zip")
+async def scan_psarc_zip(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Inventory a ZIP exported by the PSARC extractor and parse supported UTF-8 text resources."""
+    if not file.filename or Path(file.filename).suffix.lower() != ".zip":
+        raise HTTPException(status_code=400, detail="Choose an extracted .zip file.")
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(prefix="psarc-scan-", dir=WORK_ROOT))
+    zip_path = job_dir / "resources.zip"
+    try:
+        size = 0
+        with zip_path.open("wb") as target:
+            while chunk := await file.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > MAX_PSARC_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="ZIP upload exceeds the 8 GiB limit.")
+                target.write(chunk)
+        try:
+            from resource_scan import scan_extracted_zip
+            result = scan_extracted_zip(zip_path)
+        except (ValueError, OSError, zipfile.BadZipFile) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        result["source"] = {"filename": Path(file.filename).name, "bytes_read": size}
+        return result
+    finally:
+        await file.close()
+        shutil.rmtree(job_dir, ignore_errors=True)
+
+
 class _IrdReader:
     def __init__(self, data: bytes):
         self.data = data
