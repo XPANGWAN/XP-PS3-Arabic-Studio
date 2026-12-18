@@ -53,3 +53,8 @@ An optional FastAPI service now exists under `processor/`. It uses the external 
 The API is **not deployed or connected to the browser UI yet**. It requires a trusted host with `extractps3iso` installed and enough temporary storage. Do not expose it publicly until authentication, quotas, and abuse protection are added. Encrypted/unsupported images may fail extraction. This milestone does not yet inspect game-specific archives, translate files, rebuild games, or generate PKG packages.
 
 See [processor setup and API documentation](processor/README.md).
+
+
+### Archive support roadmap
+
+PSARC support is under compatibility review. The project will begin with safe archive inspection and extraction only after a backend is validated against multiple PS3 game variants. Repacking will remain disabled until entry-ID ordering and compression round trips are tested. PSARC container support does not imply that every embedded game resource can be translated.
