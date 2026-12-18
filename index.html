@@ -20,11 +20,11 @@
       </a>
       <div class="side-label">WORKSPACE</div>
       <nav class="nav-list" aria-label="Main navigation">
-        <button class="nav-item active" data-view="dashboard"><span class="nav-icon">◫</span> Overview</button>
-        <button class="nav-item" data-view="analyzer"><span class="nav-icon">⌕</span> ISO Analyzer</button>
-        <button class="nav-item" data-view="translator"><span class="nav-icon">文</span> Translation Lab</button>
-        <button class="nav-item" data-view="projects"><span class="nav-icon">▤</span> Game Projects</button>
-        <button class="nav-item" data-view="builder"><span class="nav-icon">⬡</span> Package Builder</button>
+        <button class="nav-item active" data-view="dashboard"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span> Overview</button>
+        <button class="nav-item" data-view="analyzer"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></span> ISO Analyzer</button>
+        <button class="nav-item" data-view="translator"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11M9.5 3v2m-3 4c1.4 3 3.8 5.2 7 6.5M14 8c-1.5 4-4.5 7-8.5 9"/><path d="M14 20 18 10l4 10m-6.5-3h5"/></svg></span> Translation Lab</button>
+        <button class="nav-item" data-view="projects"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span> Game Projects</button>
+        <button class="nav-item" data-view="builder"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v9M8 5.2l8 4.5"/></svg></span> Package Builder</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="engine-card"><span class="status-dot"></span><div><strong>Local workspace</strong><small>Files stay in this browser</small></div></div>
@@ -44,26 +44,26 @@
           <div class="hero-orbit" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit-core">XP<span>PS3</span></div><b class="orbit-tag">LOCALIZATION<br>ENGINE</b></div>
         </div>
         <div class="stats-grid">
-          <article class="stat-card"><span class="stat-icon">◈</span><small>ACTIVE PROJECTS</small><strong id="projectCount">00</strong><span class="stat-note">Your game workspaces</span></article>
-          <article class="stat-card"><span class="stat-icon">▧</span><small>IMAGES INSPECTED</small><strong id="imageCount">00</strong><span class="stat-note">Local analysis sessions</span></article>
-          <article class="stat-card"><span class="stat-icon">文</span><small>STRINGS TRANSLATED</small><strong>—</strong><span class="stat-note">Translation module planned</span></article>
+          <article class="stat-card"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 1.8 7.2L21 11l-7.2 1.8L12 20l-1.8-7.2L3 11l7.2-1.8L12 2Z"/><path d="m19 16 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/></svg></span><small>ACTIVE PROJECTS</small><strong id="projectCount">00</strong><span class="stat-note">Your game workspaces</span></article>
+          <article class="stat-card"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.5h9l5 5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z"/><path d="M14 3.5V9h5M8 13h8M8 17h8"/></svg></span><small>IMAGES INSPECTED</small><strong id="imageCount">00</strong><span class="stat-note">Local analysis sessions</span></article>
+          <article class="stat-card"><span class="stat-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11M9.5 3v2m-3 4c1.4 3 3.8 5.2 7 6.5M14 8c-1.5 4-4.5 7-8.5 9"/><path d="M14 20 18 10l4 10m-6.5-3h5"/></svg></span><small>STRINGS TRANSLATED</small><strong>—</strong><span class="stat-note">Translation module planned</span></article>
         </div>
         <div class="section-heading"><div><span class="eyebrow">GET STARTED</span><h2>Start a localization project</h2></div><span class="section-index">01 / WORKFLOW</span></div>
         <div class="action-grid">
-          <button class="action-card featured" data-goto="analyzer"><span class="action-number">01</span><span class="action-symbol">⇧</span><strong>Inspect a game image</strong><small>Select a PS3 ISO and inspect its basic image metadata. Original file remains untouched.</small><span class="action-link">OPEN ISO ANALYZER ↗</span></button>
-          <button class="action-card" data-goto="translator"><span class="action-number">02</span><span class="action-symbol">文</span><strong>Prepare translation files</strong><small>Translation import and bilingual editing are part of the next engine milestone.</small><span class="action-link">OPEN TRANSLATION LAB ↗</span></button>
-          <button class="action-card" data-goto="builder"><span class="action-number">03</span><span class="action-symbol">⬡</span><strong>Build a PS3 package</strong><small>Package creation will activate after format validation and PS3 build tools are integrated.</small><span class="action-link">VIEW BUILD STATUS ↗</span></button>
+          <button class="action-card featured" data-goto="analyzer"><span class="action-number">01</span><span class="action-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span><strong>Inspect a game image</strong><small>Select a PS3 ISO and inspect its basic image metadata. Original file remains untouched.</small><span class="action-link">OPEN ISO ANALYZER ↗</span></button>
+          <button class="action-card" data-goto="translator"><span class="action-number">02</span><span class="action-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11M9.5 3v2m-3 4c1.4 3 3.8 5.2 7 6.5M14 8c-1.5 4-4.5 7-8.5 9"/><path d="M14 20 18 10l4 10m-6.5-3h5"/></svg></span><strong>Prepare translation files</strong><small>Translation import and bilingual editing are part of the next engine milestone.</small><span class="action-link">OPEN TRANSLATION LAB ↗</span></button>
+          <button class="action-card" data-goto="builder"><span class="action-number">03</span><span class="action-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v9M8 5.2l8 4.5"/></svg></span><strong>Build a PS3 package</strong><small>Package creation will activate after format validation and PS3 build tools are integrated.</small><span class="action-link">VIEW BUILD STATUS ↗</span></button>
         </div>
-        <div class="notice"><span class="notice-icon">i</span><div><strong>Accuracy first</strong><p>PS3 game discs commonly use UDF layouts and game-specific archives. A file extension alone is not enough to identify or safely rebuild a game. This first release does not claim to extract or convert every ISO.</p></div></div>
+        <div class="notice"><span class="notice-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg></span><div><strong>Accuracy first</strong><p>PS3 game discs commonly use UDF layouts and game-specific archives. A file extension alone is not enough to identify or safely rebuild a game. This first release does not claim to extract or convert every ISO.</p></div></div>
       </section>
 
       <section class="page" id="analyzer">
         <div class="page-heading"><div><div class="eyebrow">GAME IMAGE INSPECTION</div><h1>ISO <em>Analyzer</em></h1><p class="lead">Load a game image to inspect its file details and prepare a safe analysis report.</p></div><span class="step-badge">MODULE 01</span></div>
         <div class="upload-panel" id="dropZone">
           <input type="file" id="isoInput" accept=".iso,application/octet-stream" hidden>
-          <div class="upload-art"><span>⇧</span><i></i></div>
+          <div class="upload-art"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5"/><path d="M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span><i></i></div>
           <h2>Drop your PS3 ISO here</h2><p>or select a file from your device</p>
-          <button class="primary-btn" id="chooseIso">Choose ISO file <span>↗</span></button>
+          <button class="primary-btn" id="chooseIso">Choose ISO file <span class="button-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span></button>
           <small class="upload-limit">ISO images are inspected locally. Nothing is uploaded to a server.</small>
         </div>
         <div class="file-panel hidden" id="filePanel">
@@ -77,17 +77,17 @@
 
       <section class="page" id="translator">
         <div class="page-heading"><div><div class="eyebrow">LOCALIZATION WORKBENCH</div><h1>Translation <em>Lab</em></h1><p class="lead">A structured workspace for English source strings and Arabic translations.</p></div><span class="step-badge">MODULE 02</span></div>
-        <div class="empty-module"><span class="empty-symbol">文</span><h2>Translation engine is being prepared</h2><p>Next: import supported text tables, preserve placeholders, edit Arabic strings, and export a review file. No game files will be modified until the original format is understood.</p><span class="coming-tag">COMING IN THE NEXT MILESTONE</span></div>
+        <div class="empty-module"><span class="empty-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h11M9.5 3v2m-3 4c1.4 3 3.8 5.2 7 6.5M14 8c-1.5 4-4.5 7-8.5 9"/><path d="M14 20 18 10l4 10m-6.5-3h5"/></svg></span><h2>Translation engine is being prepared</h2><p>Next: import supported text tables, preserve placeholders, edit Arabic strings, and export a review file. No game files will be modified until the original format is understood.</p><span class="coming-tag">COMING IN THE NEXT MILESTONE</span></div>
       </section>
 
       <section class="page" id="projects">
         <div class="page-heading"><div><div class="eyebrow">YOUR WORKSPACE</div><h1>Game <em>Projects</em></h1><p class="lead">Keep each title, region, source image, and translation revision organized separately.</p></div><span class="step-badge">MODULE 03</span></div>
-        <div class="project-card"><div class="game-cover">GOW<span>III</span></div><div class="project-details"><span class="project-state">PLANNED PROJECT</span><h2>God of War III</h2><p>PlayStation 3 · Initial target</p><small>Waiting for a verified file analysis and matching translation source.</small></div><span class="project-arrow">↗</span></div>
+        <div class="project-card"><div class="game-cover">GOW<span>III</span></div><div class="project-details"><span class="project-state">PLANNED PROJECT</span><h2>God of War III</h2><p>PlayStation 3 · Initial target</p><small>Waiting for a verified file analysis and matching translation source.</small></div><span class="project-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></span></div>
       </section>
 
       <section class="page" id="builder">
         <div class="page-heading"><div><div class="eyebrow">OUTPUT PIPELINE</div><h1>Package <em>Builder</em></h1><p class="lead">Prepare validated game files for a compatible PS3 output format.</p></div><span class="step-badge">MODULE 04</span></div>
-        <div class="empty-module"><span class="empty-symbol">⬡</span><h2>PKG builder is not enabled yet</h2><p>PKG creation needs verified input files, a compatible disc-to-package layout, correct content metadata, and suitable signing/licensing workflow. It will not generate a fake or incomplete PKG.</p><span class="coming-tag">WAITING FOR BUILD ENGINE</span></div>
+        <div class="empty-module"><span class="empty-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4.5 7.8 7.5 4.3 7.5-4.3M12 12v9M8 5.2l8 4.5"/></svg></span><h2>PKG builder is not enabled yet</h2><p>PKG creation needs verified input files, a compatible disc-to-package layout, correct content metadata, and suitable signing/licensing workflow. It will not generate a fake or incomplete PKG.</p><span class="coming-tag">WAITING FOR BUILD ENGINE</span></div>
       </section>
 
       <footer class="footer"><span>XP PS3 ARABIC STUDIO</span><span>BUILT FOR CAREFUL GAME LOCALIZATION</span><span>v0.1.0 · FOUNDATION</span></footer>
