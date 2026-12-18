@@ -24,3 +24,14 @@ body.ltr{font-family:"DM Sans","Tajawal",sans-serif}body.ltr .sidebar{left:auto;
 .empty-translations{text-align:center!important;padding:34px!important;color:var(--muted,#9298a5);font-size:13px}
 .translation-footnote{margin-top:14px;color:var(--muted,#9298a5);font-size:11px;line-height:1.7}
 @media(max-width:700px){.translation-workbench{padding:15px}.workbench-head{align-items:flex-start;flex-direction:column}.workbench-actions{width:100%}.workbench-actions button{flex:1}.translation-toolbar{align-items:flex-start;flex-direction:column}.translation-toolbar input{width:100%}}
+
+/* Multi-game project management */
+.projects-toolbar-actions,.project-form-actions,.project-row-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.project-create-form{display:grid;grid-template-columns:2fr 1.2fr 1fr;gap:14px;margin:18px 0;padding:20px;border:1px solid var(--line,rgba(255,255,255,.1));border-radius:16px;background:rgba(255,255,255,.025)}
+.project-create-form label{display:grid;gap:7px;color:var(--muted,#9aa1ad);font-size:12px}
+.project-create-form input,.project-create-form select{min-width:0;width:100%;padding:12px;border:1px solid var(--line,rgba(255,255,255,.12));border-radius:9px;background:#111722;color:inherit;font:inherit}
+.project-form-actions{grid-column:1/-1;justify-content:flex-start}
+.project-empty{padding:34px 20px;text-align:center;color:var(--muted,#9aa1ad);border:1px dashed var(--line,rgba(255,255,255,.16));border-radius:14px}
+.project-row-actions{flex-direction:column;align-items:stretch;justify-content:center}
+.project-remove{border:1px solid rgba(255,100,100,.25);border-radius:9px;padding:9px 13px;background:transparent;color:#e69b9b;cursor:pointer}
+@media(max-width:700px){.project-create-form{grid-template-columns:1fr}.project-form-actions{grid-column:auto}.project-row-actions{flex-direction:row;width:100%}.projects-toolbar{align-items:flex-start;gap:12px;flex-wrap:wrap}}
