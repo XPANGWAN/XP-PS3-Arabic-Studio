@@ -128,14 +128,14 @@ class IrdMetadataInspectionTests(unittest.TestCase):
 
 class IrdGameFolderVerificationTests(unittest.TestCase):
     @staticmethod
-    def iso_record(extent, size, name, is_dir=False):
+    def iso_record(extent, size, name, is_dir=False, multi_extent=False):
         raw_name = name if isinstance(name, bytes) else name.encode("ascii")
         length = 33 + len(raw_name) + (1 if len(raw_name) % 2 == 0 else 0)
         record = bytearray(length)
         record[0] = length
         record[2:6] = extent.to_bytes(4, "little")
         record[10:14] = size.to_bytes(4, "little")
-        record[25] = 0x02 if is_dir else 0
+        record[25] = (0x02 if is_dir else 0) | (0x80 if multi_extent else 0)
         record[28:30] = (1).to_bytes(2, "little")
         record[30:32] = (1).to_bytes(2, "little")
         record[32] = len(raw_name)
@@ -143,7 +143,7 @@ class IrdGameFolderVerificationTests(unittest.TestCase):
         return bytes(record)
 
     @classmethod
-    def make_embedded_iso_header(cls):
+    def make_embedded_iso_header(cls, joliet=False, multi_extent=False):
         sector_size = 2048
         image = bytearray(24 * sector_size)
         pvd = 16 * sector_size
@@ -152,6 +152,16 @@ class IrdGameFolderVerificationTests(unittest.TestCase):
         image[pvd + 6] = 1
         root = cls.iso_record(20, sector_size, b"\x00", True)
         image[pvd + 156:pvd + 156 + len(root)] = root
+        if joliet:
+            svd = 17 * sector_size
+            image[svd] = 2
+            image[svd + 1:svd + 6] = b"CD001"
+            image[svd + 6] = 1
+            image[svd + 88:svd + 91] = b"%/E"
+            image[svd + 156:svd + 156 + len(root)] = root
+
+        def name(value):
+            return value.encode("utf-16-be") if joliet and isinstance(value, str) else value
 
         def directory(entries):
             data = b"".join(entries)
@@ -160,24 +170,25 @@ class IrdGameFolderVerificationTests(unittest.TestCase):
         image[20 * sector_size:21 * sector_size] = directory([
             cls.iso_record(20, sector_size, b"\x00", True),
             cls.iso_record(20, sector_size, b"\x01", True),
-            cls.iso_record(21, sector_size, "PS3_GAME", True),
+            cls.iso_record(21, sector_size, name("PS3_GAME"), True),
         ])
         image[21 * sector_size:22 * sector_size] = directory([
             cls.iso_record(21, sector_size, b"\x00", True),
             cls.iso_record(20, sector_size, b"\x01", True),
-            cls.iso_record(22, sector_size, "USRDIR", True),
+            cls.iso_record(22, sector_size, name("USRDIR"), True),
         ])
         image[22 * sector_size:23 * sector_size] = directory([
             cls.iso_record(22, sector_size, b"\x00", True),
             cls.iso_record(21, sector_size, b"\x01", True),
-            cls.iso_record(23, 11, "hello.txt;1"),
+            cls.iso_record(23, 5 if multi_extent else 11, name("hello.txt;1"), multi_extent=multi_extent),
+            *([cls.iso_record(24, 6, name("hello.txt;1"))] if multi_extent else []),
         ])
         return gzip.compress(bytes(image))
 
     @classmethod
-    def make_ird(cls, file_bytes=b"Hello World"):
+    def make_ird(cls, file_bytes=b"Hello World", joliet=False, multi_extent=False):
         import zlib
-        header = cls.make_embedded_iso_header()
+        header = cls.make_embedded_iso_header(joliet=joliet, multi_extent=multi_extent)
         payload = bytearray(b"3IRD" + bytes([6]) + b"BCES12345")
         payload.extend(bytes([len(b"Sample Game")]) + b"Sample Game")
         payload.extend(b"4.21" + b"01.00" + b"01.00")
@@ -215,6 +226,23 @@ class IrdGameFolderVerificationTests(unittest.TestCase):
         self.assertEqual(result["invalid"], 0)
         self.assertEqual(result["missing"], 0)
         self.assertEqual(result["results"][0]["path"], "PS3_GAME/USRDIR/hello.txt")
+
+    def test_resolves_joliet_utf16_paths(self):
+        content = b"Hello World"
+        zip_path = self.make_zip({"PS3_GAME/USRDIR/hello.txt": content})
+        result = verify_ird_against_jb_zip(self.make_ird(content, joliet=True), zip_path)
+        self.assertEqual(result["ok"], 1)
+        self.assertEqual(result["results"][0]["path"], "PS3_GAME/USRDIR/hello.txt")
+
+    def test_verifies_multi_extent_files_as_one_payload(self):
+        content = b"Hello World"
+        zip_path = self.make_zip({"PS3_GAME/USRDIR/hello.txt": content})
+        result = verify_ird_against_jb_zip(
+            self.make_ird(content, multi_extent=True), zip_path
+        )
+        self.assertEqual(result["checked_files"], 1)
+        self.assertEqual(result["ok"], 1)
+        self.assertEqual(result["invalid"], 0)
 
     def test_reports_invalid_missing_and_extra_files(self):
         zip_path = self.make_zip({
