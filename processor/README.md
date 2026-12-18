@@ -34,6 +34,7 @@ Set `EXTRACTPS3ISO_BIN`, `MAX_UPLOAD_BYTES`, `MAX_FILES_IN_REPORT`, `MAX_ASSET_S
 ## API
 
 - `GET /health` — service and extractor availability.
+- `POST /api/v1/probe-ps3-iso` — reads at most the first 257 × 2048-byte sectors of a `.iso` and reports selected ISO 9660/UDF signatures. This is a diagnostic signature probe, not a filesystem mount, full UDF 2.50 validator, encryption detector, or extractor.
 - `POST /api/v1/inspect-ps3-iso` — multipart form field named `file`, containing a `.iso`.
 - `POST /api/v1/inspect-resource` — multipart form field named `file`, containing a standalone `.xml` or `.json` resource. XML returns text nodes with element paths; JSON returns string leaves with RFC 6901 pointers. Both are read-only; the default maximum size is 5 MiB and each format has a 20,000-entry limit.
 - `POST /api/v1/apply-json-translations` — multipart fields `file` (source `.json`) and `translations` (JSON object mapping JSON Pointers to translated strings). Returns the translated JSON structure; unknown pointers and non-string replacements are rejected.
