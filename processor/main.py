@@ -10,7 +10,9 @@ from pathlib import Path
 from typing import Any
 import xml.etree.ElementTree as ET
 
-from fastapi import FastAPI, File, HTTPException, UploadFile\nfrom fastapi.responses import FileResponse\nfrom starlette.background import BackgroundTask
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 
 app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
 
@@ -332,6 +334,47 @@ async def inspect_psarc(file: UploadFile = File(...)) -> dict[str, Any]:
     finally:
         await file.close()
         shutil.rmtree(job_dir, ignore_errors=True)
+
+
+@app.post("/api/v1/extract-psarc")
+async def extract_psarc(file: UploadFile = File(...)) -> FileResponse:
+    """Extract a supported PSARC archive into a downloadable ZIP without changing the source."""
+    if not file.filename or Path(file.filename).suffix.lower() != ".psarc":
+        raise HTTPException(status_code=400, detail="Choose a .psarc file.")
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(prefix="psarc-extract-", dir=WORK_ROOT))
+    archive_path = job_dir / "source.psarc"
+    output_path = job_dir / "extracted.zip"
+    try:
+        size = 0
+        with archive_path.open("wb") as target:
+            while chunk := await file.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > MAX_PSARC_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="PSARC archive exceeds the 8 GiB upload limit.")
+                target.write(chunk)
+        try:
+            from psarc_extract import extract_psarc_to_zip
+            result = extract_psarc_to_zip(archive_path, output_path)
+        except (ValueError, OSError, zipfile.BadZipFile) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        download_name = Path(file.filename).stem + ".extracted.zip"
+        return FileResponse(
+            path=output_path,
+            media_type="application/zip",
+            filename=download_name,
+            headers={
+                "X-XP-PSARC-Entries": str(result["entry_count"]),
+                "X-XP-PSARC-Order-Preserved": "true",
+                "X-XP-PSARC-Repack-Supported": "false",
+            },
+            background=BackgroundTask(shutil.rmtree, job_dir, ignore_errors=True),
+        )
+    except Exception:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        raise
+    finally:
+        await file.close()
 
 
 class _IrdReader:
