@@ -472,6 +472,28 @@ def build_report(game_root: Path) -> dict[str, Any]:
     }
 
 
+@app.post("/api/v1/probe-ps3-iso")
+async def probe_ps3_iso(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Read only the ISO/UDF descriptor area; does not extract or modify the image."""
+    if not file.filename or Path(file.filename).suffix.lower() != ".iso":
+        raise HTTPException(status_code=400, detail="Choose a .iso file.")
+    prefix_limit = (UDF_ANCHOR_SECTOR + 1) * ISO_SECTOR_SIZE
+    try:
+        prefix = await file.read(prefix_limit)
+        try:
+            result = inspect_disc_descriptors(prefix)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        result["source"] = {
+            "filename": Path(file.filename).name,
+            "bytes_read": len(prefix),
+            "read_only": True,
+        }
+        return result
+    finally:
+        await file.close()
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     binary = shutil.which(EXTRACT_BIN)
