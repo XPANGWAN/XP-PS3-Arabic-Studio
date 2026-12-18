@@ -120,59 +120,103 @@ class _IrdReader:
         self.offset += size
         return value
 
-    def read_dotnet_string(self, max_bytes: int = 4096) -> str:
-        length = 0
-        shift = 0
-        for _ in range(5):
-            byte = self.read(1)[0]
-            length |= (byte & 0x7F) << shift
-            if not byte & 0x80:
-                break
-            shift += 7
-        else:
-            raise ValueError("IRD string length prefix is invalid")
-        if length > max_bytes:
-            raise ValueError("IRD string exceeds the size limit")
-        try:
-            return self.read(length).decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise ValueError("IRD contains invalid UTF-8 metadata") from exc
+    def read_u8(self) -> int:
+        return self.read(1)[0]
+
+    def read_u32(self) -> int:
+        return int.from_bytes(self.read(4), "little")
+
+    def read_u64(self) -> int:
+        return int.from_bytes(self.read(8), "little")
 
 
 def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
-    """Inspect only the fixed metadata prefix of an IRD v6-v9 file.
-
-    This deliberately does not claim to validate the IRD CRC, region/file hash
-    tables, or compare hashes against a game dump.
-    """
-    import gzip
+    """Parse IRD v6-v9 structure and validate its trailing CRC32."""
     import zlib
 
+    max_inflated = 64 * 1024 * 1024
+    max_files = 1_000_000
     if not data or len(data) > MAX_IRD_UPLOAD_BYTES:
-        raise ValueError("IRD file is empty or exceeds the 2 MiB limit")
+        raise ValueError("IRD file is empty or exceeds the 2 MiB upload limit")
+
     payload = data
-    if data[:2] == b"\\x1f\\x8b":
+    if data[:2] == b"\x1f\x8b":
         decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
         try:
-            payload = decoder.decompress(data, MAX_IRD_UPLOAD_BYTES + 1)
+            payload = decoder.decompress(data, max_inflated + 1)
+            if len(payload) > max_inflated or decoder.unconsumed_tail:
+                raise ValueError("Decompressed IRD exceeds the 64 MiB limit")
             payload += decoder.flush()
         except zlib.error as exc:
             raise ValueError("IRD gzip stream is invalid") from exc
-        if len(payload) > MAX_IRD_UPLOAD_BYTES:
-            raise ValueError("Decompressed IRD exceeds the 2 MiB limit")
+        if len(payload) > max_inflated:
+            raise ValueError("Decompressed IRD exceeds the 64 MiB limit")
+        if not decoder.eof or decoder.unused_data:
+            raise ValueError("IRD gzip stream is incomplete or contains trailing data")
+    if len(payload) > max_inflated:
+        raise ValueError("IRD exceeds the 64 MiB processing limit")
+
     reader = _IrdReader(payload)
     if reader.read(4) != b"3IRD":
         raise ValueError("IRD magic signature is invalid")
-    version = reader.read(1)[0]
+    version = reader.read_u8()
     if version < 6 or version > 9:
-        raise ValueError("Unsupported IRD version; supported metadata versions are 6-9")
-    title_id = reader.read(9).decode("ascii", "strict")
-    title = reader.read_dotnet_string()
-    system_version = reader.read(4).decode("ascii", "strict")
-    game_version = reader.read(5).decode("ascii", "strict")
-    app_version = reader.read(5).decode("ascii", "strict")
+        raise ValueError("Unsupported IRD version; supported versions are 6-9")
+    try:
+        title_id = reader.read(9).decode("ascii")
+        title_length = reader.read_u8()
+        title = reader.read(title_length).decode("utf-8")
+        system_version = reader.read(4).decode("ascii")
+        game_version = reader.read(5).decode("ascii")
+        app_version = reader.read(5).decode("ascii")
+    except UnicodeDecodeError as exc:
+        raise ValueError("IRD contains invalid text metadata") from exc
+
     if not title_id.strip() or any(ch not in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" for ch in title_id):
         raise ValueError("IRD title ID is malformed")
+
+    version_id = reader.read_u32() if version == 7 else None
+    header_length = reader.read_u32()
+    if header_length > max_inflated:
+        raise ValueError("IRD embedded header exceeds the size limit")
+    reader.read(header_length)
+    footer_length = reader.read_u32()
+    if footer_length > max_inflated:
+        raise ValueError("IRD embedded footer exceeds the size limit")
+    reader.read(footer_length)
+
+    region_count = reader.read_u8()
+    if region_count > 64:
+        raise ValueError("IRD region count is unreasonable")
+    for _ in range(region_count):
+        reader.read(16)
+
+    file_count = reader.read_u32()
+    if file_count > max_files:
+        raise ValueError("IRD file count exceeds the processing limit")
+    previous_offset = -1
+    for _ in range(file_count):
+        sector_offset = reader.read_u64()
+        reader.read(16)
+        if sector_offset < previous_offset:
+            raise ValueError("IRD file sector offsets are not ordered")
+        previous_offset = sector_offset
+
+    reader.read_u32()
+    if version == 9:
+        reader.read(115)
+    reader.read(32)
+    if version < 9:
+        reader.read(115)
+    reader.read_u32()
+
+    if reader.offset + 4 != len(payload):
+        raise ValueError("IRD has an invalid length or unexpected trailing data")
+    stored_crc = reader.read_u32()
+    calculated_crc = zlib.crc32(payload[:-4]) & 0xFFFFFFFF
+    if stored_crc != calculated_crc:
+        raise ValueError("IRD CRC32 checksum does not match")
+
     return {
         "format": "3IRD",
         "version": version,
@@ -181,13 +225,19 @@ def inspect_ird_metadata(data: bytes) -> dict[str, Any]:
         "system_version": system_version,
         "game_version": game_version,
         "app_version": app_version,
+        "version_id": version_id,
+        "region_hash_count": region_count,
+        "file_hash_count": file_count,
+        "crc32_valid": True,
+        "structure_valid": True,
         "metadata_only": True,
         "limitations": [
-            "Only the metadata prefix was parsed; IRD CRC and hash tables were not validated.",
-            "No file hashes were compared with a game folder or ISO.",
-            "This is not a dump-integrity verdict and does not decrypt disc data.",
+            "IRD structure and CRC32 were checked, but file and region hashes were not compared with a game dump.",
+            "The mapping between IRD sector offsets and extracted file paths has not been implemented.",
+            "This does not verify encrypted ISO sectors or decrypt disc data.",
         ],
     }
+
 
 def parse_param_sfo(path: Path) -> dict[str, Any]:
     """Read common PARAM.SFO string and integer values without modifying the file."""
