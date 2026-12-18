@@ -226,6 +226,12 @@ class IrdGameFolderVerificationTests(unittest.TestCase):
         self.assertEqual(result["missing"], 0)
         self.assertEqual(result["extra_file_count"], 1)
 
+        missing_zip = self.make_zip({"Disc/extra.bin": b"extra"})
+        missing = verify_ird_against_jb_zip(self.make_ird(), missing_zip)
+        self.assertEqual(missing["missing"], 1)
+        self.assertEqual(missing["ok"], 0)
+        self.assertEqual(missing["extra_file_count"], 1)
+
     def test_rejects_zip_path_traversal(self):
         zip_path = self.make_zip({"../escape.txt": b"bad"})
         with self.assertRaisesRegex(ValueError, "unsafe path"):
