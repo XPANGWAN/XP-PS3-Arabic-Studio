@@ -415,7 +415,7 @@ class PsarcInspectionTests(unittest.TestCase):
         manifest_offset = toc_length
         payload_offset = manifest_offset + len(manifest_block)
         manifest_entry = self.make_entry(bytes(16), 0, len(manifest), manifest_offset)
-        path_digest = hashlib.md5(b"folder/file.txt", usedforsecurity=False).digest()
+        path_digest = hashlib.md5(manifest.decode("utf-8").encode("utf-8"), usedforsecurity=False).digest()
         payload_entry = self.make_entry(path_digest, 1, len(payload), payload_offset)
         block_table = len(manifest_block).to_bytes(2, "big") + bytes(2)
         header = (
@@ -444,6 +444,13 @@ class PsarcInspectionTests(unittest.TestCase):
         self.assertEqual(result["files"][0]["path"], "folder/file.txt")
         self.assertEqual(result["files"][0]["size"], 5)
         self.assertTrue(result["read_only"])
+
+    def test_normalizes_absolute_manifest_paths_after_digest_check(self):
+        result = self.inspect_bytes(
+            self.make_archive(manifest=b"/folder/file.txt", flags=2)
+        )
+        self.assertEqual(result["absolute_paths"], True)
+        self.assertEqual(result["files"][0]["path"], "folder/file.txt")
 
     def test_rejects_bad_signature_and_manifest_path_traversal(self):
         with self.assertRaisesRegex(ValueError, "signature"):
