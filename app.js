@@ -89,7 +89,7 @@
       if(c==='"'&&quoted&&n==='"'){cell+='"';i++;}
       else if(c==='"')quoted=!quoted;
       else if(c===","&&!quoted){row.push(cell);cell="";}
-      else if((c==="\\n"||c==="\\r")&&!quoted){if(c==="\\r"&&n==="\\n")i++;row.push(cell);if(row.some(v=>v.trim()))out.push(row);row=[];cell="";}
+      else if((c==="\n"||c==="\r")&&!quoted){if(c==="\r"&&n==="\n")i++;row.push(cell);if(row.some(v=>v.trim()))out.push(row);row=[];cell="";}
       else cell+=c;
     }
     row.push(cell);if(row.some(v=>v.trim()))out.push(row);return out;
@@ -101,7 +101,7 @@
       if(!Array.isArray(list))throw Error("JSON array expected");
       rows=list.map((x,i)=>({key:String(x.key??x.id??i+1),source:String(x.source??x.original??x.text??""),translation:String(x.translation??x.translated??x.ar??"")}));
     }else if(ext==="txt"){
-      rows=input.split(/\\r?\\n/).filter(x=>x.trim()).map((source,i)=>({key:String(i+1),source,translation:""}));
+      rows=input.split(/\r?\n/).filter(x=>x.trim()).map((source,i)=>({key:String(i+1),source,translation:""}));
     }else{
       const matrix=parseTranslationCSV(input);if(!matrix.length)return [];
       const h=matrix.shift().map(x=>x.trim().toLowerCase());
@@ -147,8 +147,8 @@
   $("translationSearch").addEventListener("input",renderTranslationRows);
   $("exportTranslations").addEventListener("click",()=>{
     const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
-    const csv=["key,source,translation",...translationRows.map(r=>[r.key,r.source,r.translation].map(q).join(","))].join("\\r\\n");
-    const url=URL.createObjectURL(new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
+    const csv=["key,source,translation",...translationRows.map(r=>[r.key,r.source,r.translation].map(q).join(","))].join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
     const link=document.createElement("a");link.href=url;link.download="xp-ps3-arabic-translations.csv";link.click();URL.revokeObjectURL(url);
     toast(tmsg("تم تجهيز ملف CSV.","CSV export prepared."));
   });
