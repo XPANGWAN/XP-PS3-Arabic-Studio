@@ -415,7 +415,7 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
         first_components = {path.split("/", 1)[0] for path in all_paths if "/" in path}
         if len(first_components) == 1:
             wrapper = next(iter(first_components))
-            if any(path.startswith(wrapper + "/PS3_GAME/") or path.startswith(wrapper + "/PS3_UPDATE/") for path in all_paths):
+            if any(path.startswith(wrapper + "/ps3_game/") or path.startswith(wrapper + "/ps3_update/") for path in all_paths):
                 prefix = wrapper + "/"
                 remapped = {}
                 for key, info in member_map.items():
