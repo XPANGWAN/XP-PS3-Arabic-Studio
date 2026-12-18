@@ -30,7 +30,7 @@ Open `index.html` in a modern browser, or serve the repository with any static w
 
 1. UDF 2.50 reader and safe PS3 filesystem inspection.
 2. PS3_GAME structure detection and game metadata report.
-3. Game-specific archive adapters, starting with read-only PSARC inspection and validated extraction manifests.
+3. Game-specific archive adapters, starting with read-only PSARC inspection and bounded zlib/raw extraction into a ZIP manifest.
 4. Translation import, placeholder validation, and Arabic shaping/RTL preview.
 5. Per-game rebuild adapters with integrity checks.
 6. PKG build pipeline for supported layouts only.
@@ -57,7 +57,7 @@ See [processor setup and API documentation](processor/README.md).
 
 ### Archive support roadmap
 
-PSARC support is under compatibility review. The project will begin with safe archive inspection and extraction only after a backend is validated against multiple PS3 game variants. Repacking will remain disabled until entry-ID ordering and compression round trips are tested. PSARC container support does not imply that every embedded game resource can be translated.
+PSARC support is implemented as a limited, read-only processor path: `/api/v1/inspect-psarc` indexes supported zlib archives and `/api/v1/extract-psarc` exports supported zlib/raw entries into a ZIP while preserving source file-ID order in a manifest. LZMA, encrypted archives, unverified variants, and repacking remain unsupported. The extraction helper currently has synthetic unit coverage only; real retail PS3 archives from multiple titles are still required before broad compatibility can be claimed. PSARC container support does not imply that every embedded game resource can be translated.
 
 
 ### PSARC inspector milestone (in progress)
