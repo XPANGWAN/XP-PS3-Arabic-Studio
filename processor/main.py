@@ -13,6 +13,7 @@ app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(200 * 1024**3)))
 MAX_FILES_IN_REPORT = int(os.getenv("MAX_FILES_IN_REPORT", "500"))
+MAX_ASSET_SAMPLES = int(os.getenv("MAX_ASSET_SAMPLES", "30"))
 EXTRACT_TIMEOUT_SECONDS = int(os.getenv("EXTRACT_TIMEOUT_SECONDS", "7200"))
 EXTRACT_BIN = os.getenv("EXTRACTPS3ISO_BIN", "extractps3iso")
 WORK_ROOT = Path(os.getenv("XP_WORK_ROOT", tempfile.gettempdir())) / "xp-ps3-arabic-studio"
@@ -53,6 +54,47 @@ def parse_param_sfo(path: Path) -> dict[str, Any]:
     return result
 
 
+
+# Broad, game-agnostic file hints. These are discovery hints, not format decoders.
+ASSET_EXTENSIONS = {
+    "text_config": {".txt", ".xml", ".json", ".csv", ".ini", ".cfg", ".yaml", ".yml", ".lua", ".po", ".pot", ".strings"},
+    "archives": {".arc", ".pak", ".psarc", ".pck", ".big", ".wad", ".bundle", ".zip"},
+    "fonts": {".fnt", ".ttf", ".otf", ".otc"},
+    "images": {".png", ".jpg", ".jpeg", ".dds", ".bmp", ".tga", ".webp", ".gim", ".gxt"},
+    "audio": {".at3", ".wav", ".mp3", ".ogg", ".vag", ".adx", ".wem", ".xma"},
+    "video": {".usm", ".m2v", ".mp4", ".bik", ".wmv", ".avi"},
+    "ps3_binaries": {".self", ".sprx", ".elf", ".edat", ".sdat"},
+}
+
+
+def classify_asset(path: str) -> str:
+    suffix = Path(path).suffix.lower()
+    for category, extensions in ASSET_EXTENSIONS.items():
+        if suffix in extensions:
+            return category
+    return "other"
+
+
+def discover_assets(files: list[dict[str, Any]]) -> dict[str, Any]:
+    counts = {category: 0 for category in (*ASSET_EXTENSIONS.keys(), "other")}
+    samples: dict[str, list[str]] = {category: [] for category in counts}
+    extensions: dict[str, int] = {}
+    for entry in files:
+        path = entry["path"]
+        category = classify_asset(path)
+        counts[category] += 1
+        if len(samples[category]) < MAX_ASSET_SAMPLES:
+            samples[category].append(path)
+        suffix = Path(path).suffix.lower() or "[no extension]"
+        extensions[suffix] = extensions.get(suffix, 0) + 1
+    return {
+        "category_counts": counts,
+        "sample_paths": samples,
+        "extension_counts": dict(sorted(extensions.items())),
+        "note": "Categories are extension-based discovery hints only; contents are not decoded or translated.",
+    }
+
+
 def build_report(game_root: Path) -> dict[str, Any]:
     game_dir = game_root / "PS3_GAME"
     sfo = game_dir / "PARAM.SFO"
@@ -90,7 +132,8 @@ def build_report(game_root: Path) -> dict[str, Any]:
         "file_count_truncated": total_files > len(files),
         "game_files_total_bytes": total_bytes,
         "files": files,
-        "next_step": "Game-specific archive and text-table discovery is not implemented yet.",
+        "asset_discovery": discover_assets(files),
+        "next_step": "Inspect candidate resources with a format-specific decoder before editing or rebuilding them.",
     }
 
 
