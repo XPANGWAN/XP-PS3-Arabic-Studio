@@ -382,7 +382,7 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
         key = _normalize_ird_path(iso_entry["name"])
         if key in expected_paths:
             raise ValueError("IRD maps multiple sector records to the same normalized path")
-        expected_paths[key] = (offset, digest)
+        expected_paths[key] = (offset, digest, iso_entry["name"])
 
     with zipfile.ZipFile(zip_path, "r") as archive:
         infos = archive.infolist()
@@ -428,12 +428,12 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
         ok_count = invalid_count = missing_count = 0
         results = []
         actual_bytes_hashed = 0
-        for key, (offset, expected_md5) in expected_paths.items():
+        for key, (offset, expected_md5, display_path) in expected_paths.items():
             info = member_map.get(key)
             if info is None:
                 missing_count += 1
                 if len(results) < MAX_JB_VERIFY_RESULT_ROWS:
-                    results.append({"path": key, "sector": offset, "status": "missing"})
+                    results.append({"path": display_path, "sector": offset, "status": "missing"})
                 continue
             digest = hashlib.md5(usedforsecurity=False)
             actual_size = 0
@@ -458,7 +458,7 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
                 status = "ok"
             if len(results) < MAX_JB_VERIFY_RESULT_ROWS:
                 results.append({
-                    "path": key,
+                    "path": display_path,
                     "sector": offset,
                     "size": actual_size,
                     "md5": digest.hexdigest(),
