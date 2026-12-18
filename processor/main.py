@@ -17,7 +17,16 @@ from starlette.background import BackgroundTask
 
 app = FastAPI(title="XP PS3 Arabic Studio Processor", version="0.1.0")
 
-# Browser access is configurable for deployments; set XP_ALLOWED_ORIGINS to a\n# comma-separated allowlist in production. The wildcard default eases local testing.\n_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("XP_ALLOWED_ORIGINS", "*").split(",") if origin.strip()]\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=_ALLOWED_ORIGINS,\n    allow_credentials=False,\n    allow_methods=["GET", "POST", "OPTIONS"],\n    allow_headers=["*"],\n)
+# Browser access is configurable for deployments; set XP_ALLOWED_ORIGINS to a
+# comma-separated allowlist in production. The wildcard default eases local testing.
+_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("XP_ALLOWED_ORIGINS", "*").split(",") if origin.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 MAX_UPLOAD_BYTES = int(os.getenv("MAX_UPLOAD_BYTES", str(200 * 1024**3)))
 MAX_FILES_IN_REPORT = int(os.getenv("MAX_FILES_IN_REPORT", "500"))
