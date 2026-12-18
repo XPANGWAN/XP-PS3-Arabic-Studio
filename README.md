@@ -2,10 +2,15 @@
 
 A web-based workspace for inspecting PlayStation 3 game images and managing Arabic localization projects.
 
+## Multi-game project model
+
+The workspace is game-agnostic. Create a separate local project for each PS3 title, title ID, region, and revision. No game is hard-coded as the primary target. Project records are stored in the current browser using local storage; they are not synced between devices yet.
+
 ## First milestone
 
 - Responsive dark interface for desktop and mobile.
 - Workspace navigation for ISO analysis, translation, projects, and package building.
+- Create and manage multiple independent game projects locally.
 - Local ISO file selection and drag-and-drop.
 - Basic file metadata inspection in the browser.
 - Preliminary ISO 9660 descriptor signature check.
