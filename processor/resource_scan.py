@@ -18,6 +18,7 @@ MAX_SCAN_TEXT_FILE_BYTES = 5 * 1024 * 1024
 MAX_SCAN_REPORT_ROWS = 5_000
 MAX_SCAN_STRINGS = 50_000
 MAX_SCAN_STRINGS_PER_FILE = 10_000
+MAX_SCAN_PARSE_NODES_PER_FILE = MAX_SCAN_STRINGS_PER_FILE * 4
 
 TEXT_EXTENSIONS = {".xml", ".json", ".txt", ".csv", ".ini", ".cfg", ".yaml", ".yml"}
 FONT_EXTENSIONS = {".fnt", ".ttf", ".otf", ".otc"}
@@ -106,7 +107,7 @@ def _extract_supported_text(
         while stack and remaining > 0:
             value, pointer = stack.pop()
             visited += 1
-            if visited > MAX_SCAN_STRINGS_PER_FILE * 4:
+            if visited > MAX_SCAN_PARSE_NODES_PER_FILE:
                 break
             if isinstance(value, str):
                 add(pointer or "/", value)
