@@ -414,10 +414,13 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
             wrapper = next(iter(first_components))
             if any(path.startswith(wrapper + "/PS3_GAME/") or path.startswith(wrapper + "/PS3_UPDATE/") for path in all_paths):
                 prefix = wrapper + "/"
-                member_map = {
-                    (key[len(prefix):] if key.startswith(prefix) else key): info
-                    for key, info in member_map.items()
-                }
+                remapped = {}
+                for key, info in member_map.items():
+                    mapped_key = key[len(prefix):] if key.startswith(prefix) else key
+                    if mapped_key in remapped:
+                        raise ValueError("ZIP contains duplicate paths after wrapper normalization")
+                    remapped[mapped_key] = info
+                member_map = remapped
 
         ok_count = invalid_count = missing_count = 0
         results = []
@@ -910,7 +913,7 @@ async def verify_ird_jb_zip(
                 target.write(chunk)
         try:
             result = verify_ird_against_jb_zip(ird_data, zip_path)
-        except (ValueError, zipfile.BadZipFile, OSError) as exc:
+        except (ValueError, zipfile.BadZipFile, OSError, RuntimeError, EOFError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         result["source"] = {
             "ird_filename": Path(ird_file.filename).name,
