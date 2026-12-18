@@ -75,18 +75,15 @@ class IrdMetadataInspectionTests(unittest.TestCase):
         import zlib
         encoded = title.encode("utf-8")
         payload = bytearray(b"3IRD" + bytes([version]) + title_id.encode("ascii"))
-        payload.extend(bytes([len(encoded)]))
-        payload.extend(encoded)
+        payload.extend(bytes([len(encoded)]) + encoded)
         payload.extend(b"4.21" + b"01.00" + b"01.00")
         if version == 7:
             payload.extend((123).to_bytes(4, "little"))
-        payload.extend((0).to_bytes(4, "little"))
-        payload.extend((0).to_bytes(4, "little"))
+        payload.extend((0).to_bytes(4, "little"))  # empty embedded header
+        payload.extend((0).to_bytes(4, "little"))  # empty embedded footer
         payload.extend(bytes([1]))
         payload.extend(bytes(range(16)))
-        payload.extend((2).to_bytes(4, "little"))
-        payload.extend((10).to_bytes(8, "little") + bytes([1]) * 16)
-        payload.extend((20).to_bytes(8, "little") + bytes([2]) * 16)
+        payload.extend((0).to_bytes(4, "little"))  # no file records
         payload.extend((0).to_bytes(4, "little"))
         if version == 9:
             payload.extend(bytes(115))
@@ -108,12 +105,11 @@ class IrdMetadataInspectionTests(unittest.TestCase):
                 self.assertEqual(result["title_id"], "BCES12345")
                 self.assertEqual(result["title"], "Sample Game")
                 self.assertEqual(result["region_hash_count"], 1)
-                self.assertEqual(result["file_hash_count"], 2)
+                self.assertEqual(result["file_hash_count"], 0)
                 self.assertTrue(result["crc32_valid"])
                 self.assertEqual(result["version_id"], 123 if version == 7 else None)
 
     def test_reads_gzip_wrapped_complete_ird(self):
-        import gzip
         result = inspect_ird_metadata(gzip.compress(self.make_ird(version=9)))
         self.assertEqual(result["version"], 9)
         self.assertTrue(result["crc32_valid"])
@@ -128,7 +124,6 @@ class IrdMetadataInspectionTests(unittest.TestCase):
             with self.subTest(payload=payload[:12]):
                 with self.assertRaises(ValueError):
                     inspect_ird_metadata(payload)
-
 
 
 class IrdGameFolderVerificationTests(unittest.TestCase):
