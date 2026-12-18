@@ -53,3 +53,15 @@ Interactive API docs are available at `/docs` when the service is running.
 - The ISO descriptor probe only recognizes selected signatures and an anchor tag header; it does not validate a complete UDF 2.50 filesystem, multi-extent files, PS3 region tables, or payload decryption.
 - Successful extraction identifies the disc game folder and common metadata. Asset discovery is extension-based. The resource inspector handles only standalone well-formed XML and JSON. XML rejects DTD/entity declarations; JSON rejects duplicate keys and non-standard numeric constants. Both extract strings without modifying the source. JSON translation application changes only existing string values selected by valid JSON Pointers; the response preserves the data structure and non-translated values, while normalizing output formatting. It does not decode proprietary game archives or binary formats, translate resources automatically, rebuild a game, sign content, or create a PKG.
 - No ISO, extracted game data, license file, or other game asset is committed to Git.
+
+
+### IRD JB-folder verification tests
+
+The processor test suite includes synthetic ISO9660 directory records embedded in IRD fixtures and checks:
+- successful file-level MD5 matching by the IRD sector key;
+- detection of changed and missing files, plus extra ZIP entries;
+- wrapper-folder handling independent of path case;
+- ZIP path traversal rejection;
+- IRD v6-v9 structure and CRC32 checks.
+
+These are deterministic unit tests, not substitutes for validation against user-supplied real IRD/game dumps.
