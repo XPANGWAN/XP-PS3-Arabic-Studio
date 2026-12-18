@@ -78,3 +78,8 @@ Synthetic PSARC fixtures verify v1.4 header/TOC parsing, zlib manifest decoding,
 ### PSARC extraction helper tests
 
 The processor now has a bounded ZIP-extraction helper for the already validated zlib/raw PSARC subset. Synthetic tests check payload extraction, source file-ID order metadata, the per-file expansion limit, mixed raw/zlib multi-block decoding, empty entries, corrupt compressed data, and block-table bounds. The helper is exposed through `POST /api/v1/extract-psarc` and has not been tested against a real retail PS3 archive. LZMA/encrypted variants and PSARC rebuilding remain unsupported.
+
+
+## Browser integration and CORS
+
+The static GitHub Pages UI can connect to a separately deployed processor by entering its base URL in the PSARC workspace. The browser calls `/api/v1/inspect-psarc` and `/api/v1/extract-psarc` directly; no processor URL is bundled into the site. The processor enables CORS using `XP_ALLOWED_ORIGINS`, a comma-separated list of allowed browser origins. The default `*` is convenient for local testing but production deployments should set this variable to the exact GitHub Pages origin (for example, `https://xpangwan.github.io`). CORS is not authentication or upload protection; deploy the processor behind suitable access controls and resource limits.
