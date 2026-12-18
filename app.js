@@ -96,7 +96,7 @@
     psarcFile=file;$("psarcSelected").textContent=file.name+" · "+fmtBytes(file.size);$("psarcStatus").textContent=tmsg("تم اختيار الأرشيف. احفظ عنوان المعالج للمتابعة.","Archive selected. Save the processor URL to continue.");updatePsarcButtons();
   });
   function updatePsarcButtons(){
-    const configured=!!processorBaseUrl && $("processorUrl").value.trim().replace(/\\/+$/,"")===processorBaseUrl;
+    const configured=!!processorBaseUrl && $("processorUrl").value.trim().replace(/\/+$/,"")===processorBaseUrl;
     $("inspectPsarc").disabled=!(configured&&psarcFile);
     $("extractPsarc").disabled=!(configured&&psarcFile);
     $("scanZip").disabled=!(configured&&scanZipFile);
