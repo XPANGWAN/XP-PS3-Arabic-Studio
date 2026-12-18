@@ -104,9 +104,9 @@
 
       <div class="bottom-grid">
         <article class="project-feature">
-          <div class="project-feature-head"><div><div class="section-kicker" data-i18n="featuredProject">المشروع المميز</div><h2>God of War III</h2></div><span class="project-label" data-i18n="planned">مخطط</span></div>
-          <div class="game-art"><div class="game-art-lines"></div><div class="game-title-mark"><span>GOD OF</span><b>WAR</b><small>III</small></div><div class="game-art-caption">PLAYSTATION 3 <span>·</span> LOCALIZATION PROJECT</div></div>
-          <div class="project-feature-foot"><span data-i18n="gowStatus">بانتظار تحليل ملف اللعبة ومصدر التعريب المطابق</span><button data-goto="projects" aria-label="Open project"><svg><use href="#i-arrow"/></svg></button></div>
+          <div class="project-feature-head"><div><div class="section-kicker" data-i18n="workspaceProjects">مشاريع مساحة العمل</div><h2 id="featuredProjectTitle">XP PS3 PROJECTS</h2></div><span class="project-label" data-i18n="multiGame">متعدد الألعاب</span></div>
+          <div class="game-art"><div class="game-art-lines"></div><div class="game-title-mark"><span>XP</span><b>PS3</b><small>STUDIO</small></div><div class="game-art-caption">MULTI-GAME <span>·</span> LOCALIZATION WORKSPACE</div></div>
+          <div class="project-feature-foot"><span data-i18n="projectWorkspaceDesc">أنشئ مشروعاً مستقلاً لكل لعبة ومنطقة وإصدار.</span><button data-goto="projects" aria-label="Open projects"><svg><use href="#i-arrow"/></svg></button></div>
         </article>
         <article class="integrity-card">
           <div class="integrity-icon"><svg><use href="#i-shield"/></svg></div><div class="section-kicker" data-i18n="safeWorkflow">مسار عمل آمن</div><h2 data-i18n="integrityTitle">الأصل يبقى كما هو.</h2><p data-i18n="integrityDesc">الفحص الحالي يقرأ بيانات الملف محلياً ولا يرفع ملفاتك إلى خادم أو يغيّر محتواها.</p>
@@ -132,7 +132,7 @@
 
     <section class="view" id="translator">
       <div class="page-intro"><div><div class="section-kicker" data-i18n="moduleTwo">MODULE 02 / LOCALIZATION</div><h1 data-i18n="translatorTitle">مختبر <em>الترجمة</em></h1><p data-i18n="translatorDesc">بيئة منظمة لإدارة النص الأصلي والترجمة العربية ومراجعة الملفات قبل دمجها.</p></div><span class="module-number">02</span></div>
-      <div class="module-hero translation-hero"><div class="module-hero-copy"><span class="module-chip" data-i18n="plannedEngine">ENGINE IN DEVELOPMENT</span><h2 data-i18n="translatorComing">مساحة الترجمة قيد التجهيز</h2><p data-i18n="translatorComingDesc">المرحلة التالية ستضيف استيراد جداول النصوص المدعومة، تحريراً ثنائياً، وحفظ المتغيرات وعلامات التنسيق دون إفسادها.</p></div><div class="translation-visual"><div class="language-tile">EN</div><span class="language-bridge"></span><div class="language-tile arabic-tile">ع</div></div></div>
+      <div class="module-hero translation-hero"><div class="module-hero-copy"><span class="module-chip" data-i18n="editorAvailable">EDITOR AVAILABLE</span><h2 data-i18n="translatorComing">محرر الترجمة المحلي متاح</h2><p data-i18n="translatorComingDesc">يمكنك الآن استيراد CSV وJSON وTXT وتحرير النصوص العربية والتحقق من العناصر النائبة وتصدير CSV. معالجة موارد الألعاب الأصلية ما زالت مرحلة منفصلة.</p></div><div class="translation-visual"><div class="language-tile">EN</div><span class="language-bridge"></span><div class="language-tile arabic-tile">ع</div></div></div>
       <div class="capability-grid"><article><span class="cap-number">01</span><b data-i18n="importTables">استيراد جداول النصوص</b><p data-i18n="importDesc">قراءة الصيغ التي يتم التحقق من دعمها.</p></article><article><span class="cap-number">02</span><b data-i18n="bilingualEditing">تحرير ثنائي اللغة</b><p data-i18n="bilingualDesc">عرض النص الأصلي والعربي جنباً إلى جنب.</p></article><article><span class="cap-number">03</span><b data-i18n="safeExport">تصدير آمن</b><p data-i18n="safeExportDesc">الحفاظ على المعرفات والعناصر النائبة.</p></article></div>
       <div class="translation-workbench">
         <div class="workbench-head"><div><span class="section-kicker">TRANSLATION WORKSPACE</span><h2 data-i18n="editorTitle">محرر النصوص</h2><p data-i18n="editorDesc">استورد CSV أو JSON، حرّر النصوص، ثم صدّر ملف الترجمة.</p></div><div class="workbench-actions"><input id="translationInput" type="file" accept=".csv,.json,.txt" hidden><button class="btn-primary" id="importTranslations" data-i18n="importFile">استيراد ملف</button><button class="btn-quiet" id="exportTranslations" data-i18n="exportFile" disabled>تصدير CSV</button></div></div>
@@ -144,8 +144,14 @@
 
     <section class="view" id="projects">
       <div class="page-intro"><div><div class="section-kicker" data-i18n="moduleThree">MODULE 03 / PROJECT SPACE</div><h1 data-i18n="projectsTitle">مشاريع <em>الألعاب</em></h1><p data-i18n="projectsDesc">نظّم كل لعبة ونسخة ومنطقة ومصدر ترجمة ضمن مساحة مستقلة.</p></div><span class="module-number">03</span></div>
-      <div class="projects-toolbar"><div><b data-i18n="yourProjects">مشاريعك</b><span data-i18n="oneProject">مشروع واحد في مساحة العمل</span></div><span class="project-count">01 / 01</span></div>
-      <article class="project-row"><div class="project-cover"><div class="project-cover-lines"></div><span>GOD OF</span><b>WAR</b><small>III</small></div><div class="project-row-main"><div class="project-row-meta"><span class="project-label" data-i18n="planned">مخطط</span><span>PLAYSTATION 3</span></div><h2>God of War III</h2><p data-i18n="gowDescription">أول مشروع مستهدف — تجهيز ملفات اللعبة والتحقق من مصدر التعريب.</p><div class="project-progress"><span></span></div><small data-i18n="waitingForAnalysis">بانتظار تحليل ملف اللعبة</small></div><button class="project-open" data-goto="analyzer"><span data-i18n="analyzeGame">تحليل اللعبة</span><svg><use href="#i-arrow"/></svg></button></article>
+      <div class="projects-toolbar"><div><b data-i18n="yourProjects">مشاريع الألعاب</b><span data-i18n="multiGameDesc">كل لعبة لها مشروع مستقل وإعداداتها الخاصة</span></div><div class="projects-toolbar-actions"><span class="project-count" id="projectCountLabel">0 / 0</span><button class="btn-primary" id="createProject" type="button" data-i18n="createProject">إنشاء مشروع</button></div></div>
+      <form class="project-create-form hidden" id="projectCreateForm">
+        <label><span data-i18n="gameTitleLabel">اسم اللعبة</span><input id="newProjectTitle" maxlength="100" required placeholder="Game title"></label>
+        <label><span data-i18n="titleIdLabel">معرّف اللعبة (اختياري)</span><input id="newProjectId" maxlength="16" placeholder="BLES / BLUS / BCES"></label>
+        <label><span data-i18n="regionLabel">المنطقة</span><select id="newProjectRegion"><option value="Unknown" data-i18n="regionUnknown">غير محدد</option><option value="Europe">Europe</option><option value="USA">USA</option><option value="Japan">Japan</option><option value="Asia">Asia</option></select></label>
+        <div class="project-form-actions"><button class="btn-primary" type="submit" data-i18n="saveProject">حفظ المشروع</button><button class="btn-quiet" type="button" id="cancelProject" data-i18n="cancel">إلغاء</button></div>
+      </form>
+      <div class="project-list" id="projectList"><div class="project-empty" data-i18n="noProjects">لا توجد مشاريع بعد. أنشئ مشروعك الأول لأي لعبة PS3.</div></div>
       <div class="project-note"><svg><use href="#i-info"/></svg><span data-i18n="projectNote">لن نبدأ تعديل ملفات اللعبة قبل التحقق من المنطقة والصيغة ومطابقة ملفات التعريب.</span></div>
     </section>
 
