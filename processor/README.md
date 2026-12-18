@@ -9,7 +9,7 @@ This is an optional server-side processing service. The static website does not 
 - Calls the external `extractps3iso` utility from the PS3 ISO Utilities project.
 - Looks for the extracted `PS3_GAME/PARAM.SFO` layout.
 - Reads common PARAM.SFO string/integer fields and returns a bounded file manifest.
-- Inspects standalone XML resources and extracts bounded text nodes with element paths for translation workflows.
+- Inspects standalone XML and JSON resources and extracts bounded text nodes/strings with stable element paths or RFC 6901 JSON Pointers for translation workflows.
 - Deletes the complete temporary job directory after the response, including on errors.
 
 ## Requirements
@@ -27,13 +27,13 @@ pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8787
 ```
 
-Set `EXTRACTPS3ISO_BIN`, `MAX_UPLOAD_BYTES`, `MAX_FILES_IN_REPORT`, `MAX_ASSET_SAMPLES`, `MAX_TEXT_RESOURCE_BYTES`, `MAX_XML_TEXT_ENTRIES`, `EXTRACT_TIMEOUT_SECONDS`, and `XP_WORK_ROOT` as needed.
+Set `EXTRACTPS3ISO_BIN`, `MAX_UPLOAD_BYTES`, `MAX_FILES_IN_REPORT`, `MAX_ASSET_SAMPLES`, `MAX_TEXT_RESOURCE_BYTES`, `MAX_XML_TEXT_ENTRIES`, `MAX_JSON_TEXT_ENTRIES`, `EXTRACT_TIMEOUT_SECONDS`, and `XP_WORK_ROOT` as needed.
 
 ## API
 
 - `GET /health` — service and extractor availability.
 - `POST /api/v1/inspect-ps3-iso` — multipart form field named `file`, containing a `.iso`.
-- `POST /api/v1/inspect-resource` — multipart form field named `file`, containing a standalone `.xml` resource. Returns extracted text nodes and element paths; maximum size defaults to 5 MiB and maximum entries to 20,000.
+- `POST /api/v1/inspect-resource` — multipart form field named `file`, containing a standalone `.xml` or `.json` resource. XML returns text nodes with element paths; JSON returns string leaves with RFC 6901 pointers. Both are read-only; the default maximum size is 5 MiB and each format has a 20,000-entry limit.
 
 Interactive API docs are available at `/docs` when the service is running.
 
@@ -42,5 +42,5 @@ Interactive API docs are available at `/docs` when the service is running.
 - This service is not deployed by the static GitHub repository. It must be installed on a trusted server with adequate disk space.
 - Bind to localhost or place it behind an authenticated reverse proxy with TLS and upload/rate limits. **Do not expose this endpoint publicly as-is**: authentication, quotas, and abuse protection must be added before public hosting.
 - PS3 disc images may be encrypted or incomplete. Extraction can fail without the correct lawful dump/decryption prerequisites. The service does not bypass encryption or obtain keys.
-- Successful extraction identifies the disc game folder and common metadata. Asset discovery is extension-based. The separate XML inspector handles only standalone well-formed XML, rejects DTD/entity declarations, and extracts text nodes without modifying the source. It does not decode proprietary game archives or binary formats, translate resources automatically, rebuild a game, sign content, or create a PKG.
+- Successful extraction identifies the disc game folder and common metadata. Asset discovery is extension-based. The resource inspector handles only standalone well-formed XML and JSON. XML rejects DTD/entity declarations; JSON rejects duplicate keys and non-standard numeric constants. Both extract strings without modifying the source. It does not decode proprietary game archives or binary formats, translate resources automatically, rebuild a game, sign content, or create a PKG.
 - No ISO, extracted game data, license file, or other game asset is committed to Git.
