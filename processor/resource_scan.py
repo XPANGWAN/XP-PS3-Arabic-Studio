@@ -31,7 +31,7 @@ def _safe_zip_path(name: str) -> str:
     if name.startswith("/") or (len(name) >= 2 and name[1] == ":"):
         raise ValueError("ZIP contains an absolute path")
     parts = name.split("/")
-    if any(part in {"", ".", ".."} for part in parts if part != ""):
+    if any(part in {"", ".", ".."} for part in parts):
         raise ValueError("ZIP contains path traversal or invalid path segments")
     normalized = PurePosixPath(name).as_posix()
     if normalized in {"", "."}:
@@ -179,7 +179,7 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
                         payload = archive.read(info)
                         row["text_status"] = _extract_supported_text(path, payload, strings)
                         text_files_scanned += 1
-                    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, zipfile.BadZipFile):
+                    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, zipfile.BadZipFile, csv.Error, RecursionError):
                         row["text_status"] = "parse_error"
                         text_files_skipped += 1
                 else:
