@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, parse_param_sfo
+from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, inspect_ird_metadata, parse_param_sfo
 
 
 def make_sfo(entries):
@@ -67,39 +67,64 @@ class DiscDescriptorProbeTests(unittest.TestCase):
 
 class IrdMetadataInspectionTests(unittest.TestCase):
     @staticmethod
-    def make_ird(version=6, title_id="BCES12345", title="Sample Game"):
+    def make_ird(version=6, title_id="BCES12345", title="Sample Game", corrupt_crc=False):
+        import zlib
         encoded = title.encode("utf-8")
-        length = bytearray()
-        value = len(encoded)
-        while value >= 0x80:
-            length.append((value & 0x7F) | 0x80)
-            value >>= 7
-        length.append(value)
-        return (
-            b"3IRD" + bytes([version]) + title_id.encode("ascii")
-            + bytes(length) + encoded + b"4.21" + b"01.00" + b"01.00"
-        )
+        payload = bytearray(b"3IRD" + bytes([version]) + title_id.encode("ascii"))
+        payload.extend(bytes([len(encoded)]))
+        payload.extend(encoded)
+        payload.extend(b"4.21" + b"01.00" + b"01.00")
+        if version == 7:
+            payload.extend((123).to_bytes(4, "little"))
+        payload.extend((0).to_bytes(4, "little"))
+        payload.extend((0).to_bytes(4, "little"))
+        payload.extend(bytes([1]))
+        payload.extend(bytes(range(16)))
+        payload.extend((2).to_bytes(4, "little"))
+        payload.extend((10).to_bytes(8, "little") + bytes([1]) * 16)
+        payload.extend((20).to_bytes(8, "little") + bytes([2]) * 16)
+        payload.extend((0).to_bytes(4, "little"))
+        if version == 9:
+            payload.extend(bytes(115))
+        payload.extend(bytes(32))
+        if version < 9:
+            payload.extend(bytes(115))
+        payload.extend((456).to_bytes(4, "little"))
+        checksum = zlib.crc32(payload) & 0xFFFFFFFF
+        if corrupt_crc:
+            checksum ^= 1
+        payload.extend(checksum.to_bytes(4, "little"))
+        return bytes(payload)
 
-    def test_reads_supported_metadata_prefix(self):
-        result = inspect_ird_metadata(self.make_ird())
-        self.assertEqual(result["format"], "3IRD")
-        self.assertEqual(result["version"], 6)
-        self.assertEqual(result["title_id"], "BCES12345")
-        self.assertEqual(result["title"], "Sample Game")
-        self.assertTrue(result["metadata_only"])
-        self.assertTrue(result["limitations"])
+    def test_parses_structure_and_crc_for_versions_6_to_9(self):
+        for version in (6, 7, 8, 9):
+            with self.subTest(version=version):
+                result = inspect_ird_metadata(self.make_ird(version=version))
+                self.assertEqual(result["version"], version)
+                self.assertEqual(result["title_id"], "BCES12345")
+                self.assertEqual(result["title"], "Sample Game")
+                self.assertEqual(result["region_hash_count"], 1)
+                self.assertEqual(result["file_hash_count"], 2)
+                self.assertTrue(result["crc32_valid"])
+                self.assertEqual(result["version_id"], 123 if version == 7 else None)
 
-    def test_reads_gzip_wrapped_metadata_prefix(self):
+    def test_reads_gzip_wrapped_complete_ird(self):
         import gzip
         result = inspect_ird_metadata(gzip.compress(self.make_ird(version=9)))
         self.assertEqual(result["version"], 9)
-        self.assertEqual(result["title_id"], "BCES12345")
+        self.assertTrue(result["crc32_valid"])
 
-    def test_rejects_invalid_and_unsupported_ird(self):
-        for payload in (b"", b"not an IRD", self.make_ird(version=5)):
-            with self.subTest(payload=payload):
+    def test_rejects_invalid_crc_truncation_and_unsupported_versions(self):
+        for payload in (
+            self.make_ird(corrupt_crc=True),
+            self.make_ird()[:-3],
+            b"not an IRD",
+            self.make_ird(version=5),
+        ):
+            with self.subTest(payload=payload[:12]):
                 with self.assertRaises(ValueError):
                     inspect_ird_metadata(payload)
+
 
 
 class ParamSfoTests(unittest.TestCase):
