@@ -153,6 +153,9 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
             raise ValueError("ZIP contains more entries than the scanner limit")
         for info in infos:
             if info.is_dir():
+                directory_name = info.filename.rstrip("/")
+                if directory_name:
+                    _safe_zip_path(directory_name)
                 continue
             path = _safe_zip_path(info.filename)
             identity = path.casefold()
