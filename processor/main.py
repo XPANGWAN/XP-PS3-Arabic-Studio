@@ -115,6 +115,216 @@ MAX_JB_ZIP_ENTRIES = 200_000
 MAX_JB_ZIP_UNCOMPRESSED_BYTES = 60 * 1024 * 1024 * 1024
 
 
+MAX_PSARC_UPLOAD_BYTES = 8 * 1024 * 1024 * 1024
+MAX_PSARC_ENTRIES = 200_000
+MAX_PSARC_BLOCK_SIZE = 16 * 1024 * 1024
+MAX_PSARC_MANIFEST_BYTES = 32 * 1024 * 1024
+MAX_PSARC_REPORT_ROWS = 5_000
+
+
+def _read_psarc_entry(stream: Any, entry: dict[str, Any], block_sizes: list[int], block_size: int, archive_size: int, compression: str, max_output: int) -> bytes:
+    import zlib
+
+    length = entry["length"]
+    if length > max_output:
+        raise ValueError("PSARC entry exceeds the configured inspection limit")
+    chunk_count = (length + block_size - 1) // block_size if length else 0
+    first = entry["block_index"]
+    if first + chunk_count > len(block_sizes):
+        raise ValueError("PSARC entry references blocks outside the block-size table")
+    output = bytearray()
+    offset = entry["offset"]
+    for block_index in range(first, first + chunk_count):
+        stored_size = block_sizes[block_index]
+        expected_size = min(block_size, length - len(output))
+        read_size = stored_size or expected_size
+        if read_size <= 0 or offset < 0 or offset + read_size > archive_size:
+            raise ValueError("PSARC entry block points outside the archive")
+        stream.seek(offset)
+        payload = stream.read(read_size)
+        if len(payload) != read_size:
+            raise ValueError("PSARC data block is truncated")
+        if stored_size:
+            if compression != "zlib":
+                raise ValueError("This PSARC compression method is not supported by the read-only inspector")
+            try:
+                decoder = zlib.decompressobj()
+                decoded = decoder.decompress(payload, expected_size + 1)
+                if len(decoded) > expected_size or decoder.unconsumed_tail:
+                    raise ValueError("PSARC compressed block exceeds its expected size")
+                decoded += decoder.flush()
+            except zlib.error as exc:
+                raise ValueError("PSARC zlib block is invalid") from exc
+            if not decoder.eof or decoder.unused_data or len(decoded) != expected_size:
+                raise ValueError("PSARC compressed block has an invalid decoded size")
+        else:
+            decoded = payload
+        output.extend(decoded)
+        offset += read_size
+        if len(output) > max_output:
+            raise ValueError("PSARC entry exceeds the configured inspection limit")
+    if len(output) != length:
+        raise ValueError("PSARC entry decoded to an unexpected size")
+    return bytes(output)
+
+
+def inspect_psarc_archive(path: Path) -> dict[str, Any]:
+    """Read-only PSARC v1.4-style TOC and manifest inspection; no extraction or writes."""
+    import hashlib
+    import struct
+
+    archive_size = path.stat().st_size
+    if archive_size < 32:
+        raise ValueError("PSARC archive is shorter than its 32-byte header")
+    with path.open("rb") as stream:
+        header = stream.read(32)
+        if header[:4] != b"PSAR":
+            raise ValueError("PSARC archive has an invalid PSAR signature")
+        version = int.from_bytes(header[4:8], "big")
+        compression_raw = header[8:12]
+        compression = compression_raw.decode("ascii", "replace")
+        toc_length, entry_size, entry_count, block_size, flags = struct.unpack(">IIIII", header[12:32])
+        if version != 0x00010004:
+            raise ValueError("Only PSARC version 1.4 is currently supported by this inspector")
+        if compression not in {"zlib", "lzma"}:
+            raise ValueError("PSARC compression identifier is not recognized")
+        if entry_size != 30:
+            raise ValueError("PSARC TOC entry size is not the supported 30-byte layout")
+        if entry_count < 1 or entry_count > MAX_PSARC_ENTRIES:
+            raise ValueError("PSARC entry count is outside the supported limit")
+        if block_size < 1 or block_size > MAX_PSARC_BLOCK_SIZE:
+            raise ValueError("PSARC block size is outside the supported limit")
+        table_bytes = entry_count * entry_size
+        if toc_length < 32 + table_bytes or toc_length > archive_size:
+            raise ValueError("PSARC TOC length is invalid or truncated")
+        block_table_bytes = toc_length - 32 - table_bytes
+        if block_table_bytes % 2:
+            raise ValueError("PSARC block-size table has an invalid byte length")
+        toc = stream.read(toc_length - 32)
+        if len(toc) != toc_length - 32:
+            raise ValueError("PSARC TOC is truncated")
+        entries = []
+        for index in range(entry_count):
+            raw = toc[index * entry_size:(index + 1) * entry_size]
+            entries.append({
+                "index": index,
+                "name_digest": raw[:16],
+                "block_index": int.from_bytes(raw[16:20], "big"),
+                "length": int.from_bytes(raw[20:25], "big"),
+                "offset": int.from_bytes(raw[25:30], "big"),
+            })
+        block_data = toc[table_bytes:]
+        block_sizes = [
+            int.from_bytes(block_data[index:index + 2], "big")
+            for index in range(0, len(block_data), 2)
+        ]
+        for entry in entries:
+            chunks = (entry["length"] + block_size - 1) // block_size if entry["length"] else 0
+            if entry["block_index"] + chunks > len(block_sizes):
+                raise ValueError("PSARC TOC entry references a missing block-size record")
+            if entry["offset"] < toc_length or entry["offset"] > archive_size:
+                raise ValueError("PSARC TOC entry data offset is outside the data region")
+
+        if flags & 0x04:
+            raise ValueError("Encrypted PSARC archives are not supported by this inspector")
+        if flags & ~0x07:
+            raise ValueError("PSARC archive uses unknown flag bits")
+        if compression != "zlib":
+            raise ValueError("LZMA PSARC inspection is not enabled yet; zlib only is supported")
+
+        manifest = _read_psarc_entry(
+            stream, entries[0], block_sizes, block_size, archive_size,
+            compression, MAX_PSARC_MANIFEST_BYTES,
+        )
+        try:
+            manifest_text = manifest.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("PSARC manifest is not valid UTF-8") from exc
+        names = manifest_text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        while names and names[-1] == "":
+            names.pop()
+        if len(names) != entry_count - 1:
+            raise ValueError("PSARC manifest entry count does not match the TOC")
+        rows = []
+        seen = set()
+        total_uncompressed = 0
+        for entry, name in zip(entries[1:], names):
+            normalized = name.replace("\\", "/")
+            parts = normalized.split("/")
+            if not normalized or normalized.startswith("/") or any(part in {"", ".", ".."} for part in parts):
+                raise ValueError("PSARC manifest contains an unsafe or empty path")
+            if ":" in parts[0] or "\x00" in normalized:
+                raise ValueError("PSARC manifest contains an unsafe path")
+            key = normalized.casefold() if flags & 0x01 else normalized
+            if key in seen:
+                raise ValueError("PSARC manifest contains duplicate paths")
+            seen.add(key)
+            if hashlib.md5(normalized.encode("utf-8"), usedforsecurity=False).digest() != entry["name_digest"]:
+                raise ValueError("PSARC path digest does not match its TOC entry")
+            total_uncompressed += entry["length"]
+            rows.append({
+                "file_id": entry["index"] - 1,
+                "path": normalized,
+                "size": entry["length"],
+                "compressed_blocks": sum(
+                    1 for size in block_sizes[
+                        entry["block_index"]:entry["block_index"] + (
+                            (entry["length"] + block_size - 1) // block_size if entry["length"] else 0
+                        )
+                    ] if size
+                ),
+            })
+        return {
+            "format": "PSARC",
+            "version": f"{version >> 16}.{version & 0xFFFF}",
+            "compression": compression,
+            "archive_flags": flags,
+            "case_insensitive_paths": bool(flags & 0x01),
+            "absolute_paths": bool(flags & 0x02),
+            "encrypted": False,
+            "block_size": block_size,
+            "entry_count": entry_count - 1,
+            "manifest_bytes": len(manifest),
+            "uncompressed_bytes": total_uncompressed,
+            "files": rows[:MAX_PSARC_REPORT_ROWS],
+            "files_truncated": len(rows) > MAX_PSARC_REPORT_ROWS,
+            "read_only": True,
+            "limitations": [
+                "Reads the PSARC v1.4 30-byte TOC layout and UTF-8 manifest only.",
+                "Only zlib-compressed and uncompressed blocks are supported; LZMA and encrypted archives are rejected.",
+                "No file payloads are extracted, changed, or repacked.",
+                "A readable manifest does not guarantee every archive payload is valid.",
+            ],
+        }
+
+
+@app.post("/api/v1/inspect-psarc")
+async def inspect_psarc(file: UploadFile = File(...)) -> dict[str, Any]:
+    """Inspect a PSARC archive's TOC and manifest without extracting files."""
+    if not file.filename or Path(file.filename).suffix.lower() != ".psarc":
+        raise HTTPException(status_code=400, detail="Choose a .psarc file.")
+    WORK_ROOT.mkdir(parents=True, exist_ok=True)
+    job_dir = Path(tempfile.mkdtemp(prefix="psarc-inspect-", dir=WORK_ROOT))
+    archive_path = job_dir / "archive.psarc"
+    try:
+        size = 0
+        with archive_path.open("wb") as target:
+            while chunk := await file.read(8 * 1024 * 1024):
+                size += len(chunk)
+                if size > MAX_PSARC_UPLOAD_BYTES:
+                    raise HTTPException(status_code=413, detail="PSARC archive exceeds the 8 GiB upload limit.")
+                target.write(chunk)
+        try:
+            result = inspect_psarc_archive(archive_path)
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        result["source"] = {"filename": Path(file.filename).name, "bytes_read": size}
+        return result
+    finally:
+        await file.close()
+        shutil.rmtree(job_dir, ignore_errors=True)
+
+
 class _IrdReader:
     def __init__(self, data: bytes):
         self.data = data
