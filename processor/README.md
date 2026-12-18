@@ -83,3 +83,8 @@ The processor now has a bounded ZIP-extraction helper for the already validated 
 ## Browser integration and CORS
 
 The static GitHub Pages UI can connect to a separately deployed processor by entering its base URL in the PSARC workspace. The browser calls `/api/v1/inspect-psarc` and `/api/v1/extract-psarc` directly; no processor URL is bundled into the site. The processor enables CORS using `XP_ALLOWED_ORIGINS`, a comma-separated list of allowed browser origins. The default `*` is convenient for local testing but production deployments should set this variable to the exact GitHub Pages origin (for example, `https://xpangwan.github.io`). CORS is not authentication or upload protection; deploy the processor behind suitable access controls and resource limits.
+
+
+### Extracted ZIP resource scanner
+
+`POST /api/v1/scan-psarc-zip` accepts a ZIP produced by the PSARC extraction flow and returns a bounded resource inventory. It classifies known text, font, image, audio, archive, and unknown extensions. It parses text only from strict UTF-8 XML, JSON, TXT, and CSV files (up to 5 MiB each); it does not decode proprietary game formats or binary resources. ZIP path traversal, duplicate paths, symlinks, encrypted entries, oversized entries, and excessive expanded data are rejected. Synthetic tests cover categories, supported text extraction, path traversal, duplicate paths, and non-UTF-8 data.
