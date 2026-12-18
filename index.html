@@ -144,6 +144,15 @@
         <div class="psarc-selected" id="psarcSelected" data-i18n="noPsarcSelected">لم يتم اختيار أرشيف بعد.</div>
         <div class="psarc-status" id="psarcStatus" role="status" aria-live="polite" data-i18n="psarcWaiting">بانتظار إعداد عنوان المعالج واختيار ملف.</div>
         <div class="psarc-results hidden" id="psarcResults"><div class="psarc-results-head"><b data-i18n="psarcReport">تقرير فحص PSARC</b><span id="psarcSummary"></span></div><div class="psarc-table-wrap"><table class="psarc-table"><thead><tr><th>FILE ID</th><th>PATH</th><th>SIZE</th><th>BLOCKS</th></tr></thead><tbody id="psarcRows"></tbody></table></div><small data-i18n="psarcReportLimit">يعرض التقرير حتى 5000 صف؛ الفحص لا يعني أن كل موارد اللعبة قابلة للتعريب.</small></div>
+        <div class="psarc-scan-panel">
+          <div class="section-kicker">RESOURCE DISCOVERY</div><h3 data-i18n="resourceScannerTitle">ماسح الموارد المستخرجة</h3>
+          <p data-i18n="resourceScannerDesc">اختر ZIP الناتج من الاستخراج لتصنيف الملفات واستخراج النصوص المدعومة فقط.</p>
+          <input id="scanZipInput" type="file" accept=".zip" hidden>
+          <div class="psarc-actions"><button class="btn-quiet" id="chooseScanZip" data-i18n="chooseScanZip">اختيار ZIP للفحص</button><button class="btn-quiet" id="scanZip" disabled data-i18n="scanZip">تحليل الموارد</button><button class="btn-quiet" id="exportScannedStrings" disabled data-i18n="exportScannedStrings">تصدير النصوص CSV</button></div>
+          <div class="psarc-selected" id="scanZipSelected" data-i18n="noScanZip">لم يتم اختيار ZIP للفحص.</div>
+          <div class="psarc-status" id="scanZipStatus" role="status" aria-live="polite" data-i18n="scanZipWaiting">يمكنك فحص ZIP بعد استخراجه.</div>
+          <div class="psarc-results hidden" id="scanResults"><div class="psarc-results-head"><b data-i18n="resourceReport">تقرير الموارد</b><span id="scanSummary"></span></div><div class="psarc-table-wrap"><table class="psarc-table"><thead><tr><th>CATEGORY</th><th>PATH</th><th>SIZE</th><th>TEXT STATUS</th></tr></thead><tbody id="scanResourceRows"></tbody></table></div><div class="psarc-results-head scan-strings-head"><b data-i18n="extractedTextPreview">معاينة النصوص المستخرجة</b><span id="scanStringSummary"></span></div><div class="psarc-table-wrap"><table class="psarc-table"><thead><tr><th>RESOURCE</th><th>KEY / LOCATION</th><th>TEXT</th></tr></thead><tbody id="scanTextRows"></tbody></table></div><small data-i18n="scannerLimits">يتم تحليل UTF-8 XML وJSON وTXT وCSV فقط. الملفات الثنائية والصيغ الخاصة تُصنّف دون فكها.</small></div>
+        </div>
         <div class="psarc-limitations" data-i18n="psarcLimitations">الحدود الحالية: PSARC v1.4، ضغط Zlib أو Raw فقط. الأرشيفات المشفرة وLZMA وإعادة بناء PSARC غير مدعومة.</div>
       </div>
     </section>
