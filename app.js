@@ -8,7 +8,7 @@
   };
   const words = {
     en:{
-      workspace:"Workspace",overview:"Overview",isoAnalyzer:"ISO Analyzer",translationLab:"Translation Lab",gameProjects:"Game Projects",packageBuilder:"Package Builder",browserSpace:"Local workspace",browserSpaceDesc:"Your files stay on this device",localProcessing:"LOCAL PROCESSING",creatorWorkspace:"Creator workspace",heroOverline:"PLAYSTATION 3 LOCALIZATION STUDIO",heroTitle:"Bring your games<br><em>closer to Arabic.</em>",heroDesc:"One focused workspace to inspect game images, organize localization projects, and prepare a reliable PS3 package workflow.",startAnalysis:"Start game inspection",browseProjects:"Explore projects",heroFoot:"Workspace ready for your first game image",workspaceSnapshot:"WORKSPACE SNAPSHOT",overviewTitle:"Everything in one place",liveWorkspace:"LOCAL METRICS",projectsCount:"Projects",inspectedImages:"Images inspected",translatedStrings:"Strings translated",projectFoot:"Initial project in preparation",imageFoot:"Inspection sessions on this device",translationFoot:"Translation engine in development",engineStatus:"Engine status",foundation:"Foundation",inDevelopment:"IN DEVELOPMENT",engineFoot:"Interface runs locally",workflow:"WORKFLOW",startHere:"Where do we start?",inspectGame:"Inspect a game image",inspectDesc:"Check ISO file metadata and basic disc-layout indicators without changing the original file.",openAnalyzer:"Open ISO analyzer",prepareTranslation:"Prepare translation files",prepareDesc:"A dedicated space for importing text and reviewing Arabic while preserving file structure.",openTranslator:"Open translation lab",buildPackage:"Prepare a PS3 package",buildDesc:"A build pipeline awaiting validated formats and game processing tools.",viewBuilder:"View build status",featuredProject:"FEATURED PROJECT",planned:"PLANNED",gowStatus:"Waiting for game image analysis and a matching translation source",safeWorkflow:"SAFE WORKFLOW",integrityTitle:"Your original stays untouched.",integrityDesc:"The current inspection reads file data locally. It does not upload your files or modify their contents.",localOnly:"LOCAL READ ONLY",moduleOne:"MODULE 01 / GAME INSPECTION",analyzerTitle:"ISO <em>Analyzer</em>",analyzerDesc:"Select a game image to inspect its basic details and create a preliminary report.",localFileInput:"LOCAL FILE INPUT",dropTitle:"Drop your PS3 ISO here",dropDesc:"or choose a file from your device storage",chooseFile:"Choose ISO file",uploadPrivacy:"The file is never uploaded. A small sample is read in your browser.",whatWeCheck:"What do we inspect?",checkName:"File name and size",checkHeader:"Preliminary header signature",checkFormat:"ISO 9660 indicator when present",checkOriginal:"Original file integrity",limitedAnalysis:"Preliminary analysis",limitedDesc:"This check does not extract PS3 game contents or parse the complete UDF structure.",removeFile:"Remove file",readyInspection:"File selected. Ready for inspection.",formatSupport:"Format support status",formatSupportDesc:"This browser build checks file metadata and the ISO 9660 descriptor when present. Full UDF 2.50 traversal and game archive extraction require the dedicated processing engine.",moduleTwo:"MODULE 02 / LOCALIZATION",translatorTitle:"Translation <em>Lab</em>",translatorDesc:"A structured workspace for source strings, Arabic translation, and file review before integration.",plannedEngine:"ENGINE IN DEVELOPMENT",translatorComing:"Translation workspace is being prepared",translatorComingDesc:"The next stage will add supported text-table imports, bilingual editing, and preservation of variables and formatting markers.",importTables:"Import text tables",importDesc:"Read formats with verified support.",bilingualEditing:"Bilingual editing",bilingualDesc:"View original and Arabic strings side by side.",safeExport:"Safe export",safeExportDesc:"Preserve identifiers and placeholders.",moduleThree:"MODULE 03 / PROJECT SPACE",projectsTitle:"Game <em>Projects</em>",projectsDesc:"Organize every title, region, source image, and translation revision in its own workspace.",yourProjects:"Your projects",oneProject:"One project in this workspace",gowDescription:"First target project — prepare game files and verify the translation source.",waitingForAnalysis:"Waiting for game image analysis",analyzeGame:"Inspect game",projectNote:"Game files will not be modified before region, format, and translation compatibility are verified.",moduleFour:"MODULE 04 / OUTPUT PIPELINE",builderTitle:"Package <em>Builder</em>",builderDesc:"Prepare game files after analysis, modification, and validation are complete.",enginePending:"BUILD ENGINE PENDING",builderUnavailable:"PKG build engine is not enabled yet",builderUnavailableDesc:"A valid PS3 package requires verified input files, a compatible output layout, correct content metadata, and suitable build and licensing tools. This studio will not create a fake or incomplete PKG.",interfaceReady:"Interface",ready:"Ready",formatValidation:"Format validation",pkgGeneration:"PKG generation",pending:"Pending",footerTagline:"A dedicated workspace for PS3 game localization"
+      workspace:"Workspace",overview:"Overview",isoAnalyzer:"ISO Analyzer",translationLab:"Translation Lab",gameProjects:"Game Projects",packageBuilder:"Package Builder",browserSpace:"Local workspace",browserSpaceDesc:"Your files stay on this device",localProcessing:"LOCAL PROCESSING",creatorWorkspace:"Creator workspace",heroOverline:"PLAYSTATION 3 LOCALIZATION STUDIO",heroTitle:"Bring your games<br><em>closer to Arabic.</em>",heroDesc:"One focused workspace to inspect game images, organize localization projects, and prepare a reliable PS3 package workflow.",startAnalysis:"Start game inspection",browseProjects:"Explore projects",heroFoot:"Workspace ready for your first game image",workspaceSnapshot:"WORKSPACE SNAPSHOT",overviewTitle:"Everything in one place",liveWorkspace:"LOCAL METRICS",projectsCount:"Projects",inspectedImages:"Images inspected",translatedStrings:"Strings translated",projectFoot:"Initial project in preparation",imageFoot:"Inspection sessions on this device",translationFoot:"Translation engine in development",engineStatus:"Engine status",foundation:"Foundation",inDevelopment:"IN DEVELOPMENT",engineFoot:"Interface runs locally",workflow:"WORKFLOW",startHere:"Where do we start?",inspectGame:"Inspect a game image",inspectDesc:"Check ISO file metadata and basic disc-layout indicators without changing the original file.",openAnalyzer:"Open ISO analyzer",prepareTranslation:"Prepare translation files",prepareDesc:"A dedicated space for importing text and reviewing Arabic while preserving file structure.",openTranslator:"Open translation lab",buildPackage:"Prepare a PS3 package",buildDesc:"A build pipeline awaiting validated formats and game processing tools.",viewBuilder:"View build status",featuredProject:"FEATURED PROJECT",planned:"PLANNED",gowStatus:"Waiting for game image analysis and a matching translation source",safeWorkflow:"SAFE WORKFLOW",integrityTitle:"Your original stays untouched.",integrityDesc:"The current inspection reads file data locally. It does not upload your files or modify their contents.",localOnly:"LOCAL READ ONLY",moduleOne:"MODULE 01 / GAME INSPECTION",analyzerTitle:"ISO <em>Analyzer</em>",analyzerDesc:"Select a game image to inspect its basic details and create a preliminary report.",localFileInput:"LOCAL FILE INPUT",dropTitle:"Drop your PS3 ISO here",dropDesc:"or choose a file from your device storage",chooseFile:"Choose ISO file",uploadPrivacy:"The file is never uploaded. A small sample is read in your browser.",whatWeCheck:"What do we inspect?",checkName:"File name and size",checkHeader:"Preliminary header signature",checkFormat:"ISO 9660 indicator when present",checkOriginal:"Original file integrity",limitedAnalysis:"Preliminary analysis",limitedDesc:"This check does not extract PS3 game contents or parse the complete UDF structure.",removeFile:"Remove file",readyInspection:"File selected. Ready for inspection.",formatSupport:"Format support status",formatSupportDesc:"This browser build checks file metadata and the ISO 9660 descriptor when present. Full UDF 2.50 traversal and game archive extraction require the dedicated processing engine.",moduleTwo:"MODULE 02 / LOCALIZATION",translatorTitle:"Translation <em>Lab</em>",translatorDesc:"A structured workspace for source strings, Arabic translation, and file review before integration.",plannedEngine:"ENGINE IN DEVELOPMENT",translatorComing:"Translation workspace is being prepared",translatorComingDesc:"The next stage will add supported text-table imports, bilingual editing, and preservation of variables and formatting markers.",importTables:"Import text tables",importDesc:"Read formats with verified support.",bilingualEditing:"Bilingual editing",bilingualDesc:"View original and Arabic strings side by side.",safeExport:"Safe export",safeExportDesc:"Preserve identifiers and placeholders.",moduleThree:"MODULE 03 / PROJECT SPACE",projectsTitle:"Game <em>Projects</em>",projectsDesc:"Organize every title, region, source image, and translation revision in its own workspace.",yourProjects:"Your projects",oneProject:"One project in this workspace",gowDescription:"First target project — prepare game files and verify the translation source.",waitingForAnalysis:"Waiting for game image analysis",analyzeGame:"Inspect game",projectNote:"Game files will not be modified before region, format, and translation compatibility are verified.",moduleFour:"MODULE 04 / OUTPUT PIPELINE",builderTitle:"Package <em>Builder</em>",builderDesc:"Prepare game files after analysis, modification, and validation are complete.",enginePending:"BUILD ENGINE PENDING",builderUnavailable:"PKG build engine is not enabled yet",builderUnavailableDesc:"A valid PS3 package requires verified input files, a compatible output layout, correct content metadata, and suitable build and licensing tools. This studio will not create a fake or incomplete PKG.",interfaceReady:"Interface",ready:"Ready",formatValidation:"Format validation",pkgGeneration:"PKG generation",pending:"Pending",footerTagline:"A dedicated workspace for PS3 game localization",editorTitle:"Translation editor",editorDesc:"Import CSV or JSON, edit strings, and export your translation.",importFile:"Import file",exportFile:"Export CSV",searchStrings:"Search strings or IDs",keyColumn:"KEY",sourceColumn:"SOURCE TEXT",arabicColumn:"ARABIC TRANSLATION",checkColumn:"PLACEHOLDER CHECK",emptyTranslations:"No strings yet. Import a CSV or JSON file to begin.",translationPrivacy:"Processing stays in your browser. Files are never uploaded. CSV, JSON and simple TXT are supported."
     }
   };
   let language = "ar";
@@ -80,5 +80,78 @@
       toast(language==="ar"?"اكتمل فحص بيانات الملف محلياً. محرك الاستخراج الكامل غير مفعّل بعد.":"Local file metadata inspected. Full extraction engine is not active yet.");
     }catch(err){$("analysisText").textContent=language==="ar"?"تعذر قراءة هذا الملف. حاول اختياره مجدداً.":"The browser could not read this file. Try selecting it again.";$("progressBar").style.width="0%";toast(language==="ar"?"تعذر فحص الملف المحدد.":"Could not inspect the selected file.");}
   }
+
+  let translationRows=[];
+  const tmsg=(ar,en)=>language==="ar"?ar:en;
+  function parseTranslationCSV(input){
+    const out=[];let row=[],cell="",quoted=false;
+    for(let i=0;i<input.length;i++){const c=input[i],n=input[i+1];
+      if(c==='"'&&quoted&&n==='"'){cell+='"';i++;}
+      else if(c==='"')quoted=!quoted;
+      else if(c===","&&!quoted){row.push(cell);cell="";}
+      else if((c==="\\n"||c==="\\r")&&!quoted){if(c==="\\r"&&n==="\\n")i++;row.push(cell);if(row.some(v=>v.trim()))out.push(row);row=[];cell="";}
+      else cell+=c;
+    }
+    row.push(cell);if(row.some(v=>v.trim()))out.push(row);return out;
+  }
+  function normalizeTranslationFile(input,filename){
+    const ext=filename.toLowerCase().split(".").pop();let rows=[];
+    if(ext==="json"){
+      const obj=JSON.parse(input),list=Array.isArray(obj)?obj:(obj.strings||obj.entries||obj.items||[]);
+      if(!Array.isArray(list))throw Error("JSON array expected");
+      rows=list.map((x,i)=>({key:String(x.key??x.id??i+1),source:String(x.source??x.original??x.text??""),translation:String(x.translation??x.translated??x.ar??"")}));
+    }else if(ext==="txt"){
+      rows=input.split(/\\r?\\n/).filter(x=>x.trim()).map((source,i)=>({key:String(i+1),source,translation:""}));
+    }else{
+      const matrix=parseTranslationCSV(input);if(!matrix.length)return [];
+      const h=matrix.shift().map(x=>x.trim().toLowerCase());
+      const idx=names=>h.findIndex(x=>names.includes(x));
+      const ki=idx(["key","id","identifier"]),si=idx(["source","original","text","english","en"]),ai=idx(["translation","translated","arabic","ar"]);
+      rows=matrix.map((r,i)=>({key:r[ki>=0?ki:0]||String(i+1),source:r[si>=0?si:(ki===0?1:0)]||"",translation:r[ai>=0?ai:""]||""}));
+    }
+    return rows.filter(x=>x.source||x.key);
+  }
+  function markerList(s){return (s.match(/\\{[^{}]+\\}|%[0-9$]*[sdif]|<[^>]+>|\\[[A-Z0-9_]+\\]/g)||[]).sort();}
+  function updateTranslationStatus(cell,row){
+    const good=JSON.stringify(markerList(row.source))===JSON.stringify(markerList(row.translation));
+    cell.className="integrity "+(good?"good":"warn");
+    cell.textContent=good?tmsg("سليم","OK"):tmsg("تحقق من المتغيرات","Check markers");
+    cell.title=good?"":tmsg("حافظ على عناصر النص الأصلي: ","Preserve source markers: ")+markerList(row.source).join(" ");
+  }
+  function updateTranslationCount(){
+    const done=translationRows.filter(x=>x.translation.trim()).length;
+    $("translationStats").textContent=language==="ar"?translationRows.length+" نص · "+done+" مترجم":translationRows.length+" strings · "+done+" translated";
+    $("exportTranslations").disabled=!translationRows.length;
+    const metric=document.querySelector('[data-i18n="translatedStrings"]')?.parentElement?.parentElement?.querySelector(".metric-value");
+    if(metric)metric.textContent=String(done).padStart(2,"0");
+  }
+  function renderTranslationRows(){
+    const body=$("translationRows"),q=$("translationSearch").value.toLowerCase();body.replaceChildren();
+    const visible=translationRows.map((r,i)=>({...r,index:i})).filter(r=>(r.key+" "+r.source+" "+r.translation).toLowerCase().includes(q));
+    if(!visible.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=4;td.className="empty-translations";td.textContent=translationRows.length?tmsg("لا توجد نتائج مطابقة.","No matching strings."):tmsg("لا توجد نصوص بعد. ابدأ باستيراد ملف CSV أو JSON.","No strings yet. Import CSV or JSON to begin.");tr.append(td);body.append(tr);}
+    visible.forEach(row=>{
+      const tr=document.createElement("tr"),key=document.createElement("td"),src=document.createElement("td"),target=document.createElement("td"),check=document.createElement("td");
+      key.textContent=row.key;src.className="source-cell";src.textContent=row.source;
+      const area=document.createElement("textarea");area.dir="auto";area.value=row.translation;area.setAttribute("aria-label","Arabic translation "+row.key);
+      area.addEventListener("input",()=>{translationRows[row.index].translation=area.value;updateTranslationStatus(check,translationRows[row.index]);updateTranslationCount();});
+      target.append(area);updateTranslationStatus(check,row);tr.append(key,src,target,check);body.append(tr);
+    });updateTranslationCount();
+  }
+  $("importTranslations").addEventListener("click",()=>$("translationInput").click());
+  $("translationInput").addEventListener("change",async e=>{
+    const file=e.target.files&&e.target.files[0];if(!file)return;
+    try{translationRows=normalizeTranslationFile(await file.text(),file.name);renderTranslationRows();toast(tmsg("تم استيراد "+translationRows.length+" نص.","Imported "+translationRows.length+" strings."));}
+    catch(err){toast(tmsg("تعذر قراءة الملف: ","Could not read file: ")+(err.message||"Invalid format"));}
+    e.target.value="";
+  });
+  $("translationSearch").addEventListener("input",renderTranslationRows);
+  $("exportTranslations").addEventListener("click",()=>{
+    const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+    const csv=["key,source,translation",...translationRows.map(r=>[r.key,r.source,r.translation].map(q).join(","))].join("\\r\\n");
+    const url=URL.createObjectURL(new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
+    const link=document.createElement("a");link.href=url;link.download="xp-ps3-arabic-translations.csv";link.click();URL.revokeObjectURL(url);
+    toast(tmsg("تم تجهيز ملف CSV.","CSV export prepared."));
+  });
+
   window.addEventListener("beforeunload",()=>{selectedFile=null;});
 })();
