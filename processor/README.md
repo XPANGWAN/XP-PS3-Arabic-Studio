@@ -76,4 +76,4 @@ Synthetic PSARC fixtures verify v1.4 header/TOC parsing, zlib manifest decoding,
 
 ### PSARC extraction helper tests
 
-The processor now has a bounded ZIP-extraction helper for the already validated zlib/raw PSARC subset. Synthetic tests check payload extraction, source file-ID order metadata, and the per-file expansion limit. The helper is exposed through `POST /api/v1/extract-psarc` and has not been tested against a real retail PS3 archive. LZMA/encrypted variants and PSARC rebuilding remain unsupported.
+The processor now has a bounded ZIP-extraction helper for the already validated zlib/raw PSARC subset. Synthetic tests check payload extraction, source file-ID order metadata, the per-file expansion limit, mixed raw/zlib multi-block decoding, empty entries, corrupt compressed data, and block-table bounds. The helper is exposed through `POST /api/v1/extract-psarc` and has not been tested against a real retail PS3 archive. LZMA/encrypted variants and PSARC rebuilding remain unsupported.
