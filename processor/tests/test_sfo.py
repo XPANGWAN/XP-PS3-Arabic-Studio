@@ -30,7 +30,7 @@ def make_sfo(entries):
 class ParamSfoTests(unittest.TestCase):
     def test_reads_common_string_and_integer_fields(self):
         payload = make_sfo([
-            ("TITLE", 0x0204, "God of War III"),
+            ("TITLE", 0x0204, "Sample PS3 Game"),
             ("TITLE_ID", 0x0204, "BCUS98111"),
             ("APP_VER", 0x0204, "01.03"),
             ("ATTRIBUTE", 0x0404, 0x00000000),
