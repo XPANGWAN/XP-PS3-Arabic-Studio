@@ -1,4 +1,5 @@
 name: Deploy XP PS3 Arabic Studio
+# Fresh deployment run: avoid retrying a run that contains duplicate Pages artifacts.
 
 on:
   push:
