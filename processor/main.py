@@ -459,9 +459,9 @@ def verify_ird_against_jb_zip(ird_data: bytes, zip_path: Path) -> dict[str, Any]
             if len(results) < MAX_JB_VERIFY_RESULT_ROWS:
                 results.append({
                     "path": key,
-                "sector": offset,
-                "size": actual_size,
-                "md5": digest.hexdigest(),
+                    "sector": offset,
+                    "size": actual_size,
+                    "md5": digest.hexdigest(),
                     "status": status,
                 })
 
