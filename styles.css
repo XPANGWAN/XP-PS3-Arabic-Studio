@@ -13,3 +13,18 @@
 .project-arrow svg,.button-icon svg{width:16px;height:16px}
 .button-icon{display:inline-flex;vertical-align:middle;margin-left:9px}
 body.rtl .button-icon{margin-left:0;margin-right:9px;transform:rotate(180deg)}
+
+/* Final vector-only icon polish */
+.nav-icon,.stat-icon,.action-symbol,.notice-icon,.upload-art>span,.empty-symbol,.project-arrow,.button-icon{font-size:0;line-height:0}
+.nav-icon{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.nav-icon svg{width:19px;height:19px}
+.stat-icon svg{width:20px;height:20px}
+.action-symbol{display:inline-flex;align-items:center;justify-content:center}
+.action-symbol svg{width:25px;height:25px}
+.inline-vector{display:inline-block;width:13px;height:13px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.action-link .inline-vector{margin-inline-start:5px}
+.notice-icon{font-size:initial}
+.upload-art>span,.empty-symbol,.project-arrow,.button-icon{display:inline-flex;align-items:center;justify-content:center}
+.upload-art>span svg{width:32px;height:32px}
+.empty-symbol svg{width:38px;height:38px}
+.project-arrow svg,.button-icon svg{width:17px;height:17px}
