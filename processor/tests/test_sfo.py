@@ -8,7 +8,7 @@ import zipfile
 import unittest
 from pathlib import Path
 
-from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, inspect_ird_metadata, parse_param_sfo, verify_ird_against_jb_zip
+from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, inspect_disc_descriptors, inspect_ird_metadata, parse_param_sfo, verify_ird_against_jb_zip, inspect_psarc_archive
 
 
 def make_sfo(entries):
@@ -394,3 +394,70 @@ class ParamSfoTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PsarcInspectionTests(unittest.TestCase):
+    @staticmethod
+    def make_entry(name_digest, block_index, length, offset):
+        return (
+            name_digest
+            + block_index.to_bytes(4, "big")
+            + length.to_bytes(5, "big")
+            + offset.to_bytes(5, "big")
+        )
+
+    def make_archive(self, manifest=b"folder/file.txt", payload=b"hello", flags=0):
+        import zlib
+        manifest_block = zlib.compress(manifest)
+        block_size = 65536
+        entry_count = 2
+        toc_length = 32 + entry_count * 30 + 4
+        manifest_offset = toc_length
+        payload_offset = manifest_offset + len(manifest_block)
+        manifest_entry = self.make_entry(bytes(16), 0, len(manifest), manifest_offset)
+        path_digest = hashlib.md5(b"folder/file.txt", usedforsecurity=False).digest()
+        payload_entry = self.make_entry(path_digest, 1, len(payload), payload_offset)
+        block_table = len(manifest_block).to_bytes(2, "big") + bytes(2)
+        header = (
+            b"PSAR"
+            + (0x00010004).to_bytes(4, "big")
+            + b"zlib"
+            + toc_length.to_bytes(4, "big")
+            + (30).to_bytes(4, "big")
+            + entry_count.to_bytes(4, "big")
+            + block_size.to_bytes(4, "big")
+            + flags.to_bytes(4, "big")
+        )
+        return header + manifest_entry + payload_entry + block_table + manifest_block + payload
+
+    def inspect_bytes(self, payload):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.psarc"
+            path.write_bytes(payload)
+            return inspect_psarc_archive(path)
+
+    def test_inspects_zlib_manifest_and_file_index_without_extracting(self):
+        result = self.inspect_bytes(self.make_archive())
+        self.assertEqual(result["format"], "PSARC")
+        self.assertEqual(result["entry_count"], 1)
+        self.assertEqual(result["files"][0]["file_id"], 0)
+        self.assertEqual(result["files"][0]["path"], "folder/file.txt")
+        self.assertEqual(result["files"][0]["size"], 5)
+        self.assertTrue(result["read_only"])
+
+    def test_rejects_bad_signature_and_manifest_path_traversal(self):
+        with self.assertRaisesRegex(ValueError, "signature"):
+            self.inspect_bytes(b"NOPE" + bytes(100))
+        unsafe = self.make_archive(manifest=b"../escape.txt")
+        with self.assertRaisesRegex(ValueError, "unsafe"):
+            self.inspect_bytes(unsafe)
+
+    def test_rejects_lzma_and_encrypted_archives_explicitly(self):
+        lzma_archive = bytearray(self.make_archive())
+        lzma_archive[8:12] = b"lzma"
+        with self.assertRaisesRegex(ValueError, "LZMA"):
+            self.inspect_bytes(bytes(lzma_archive))
+        encrypted_archive = bytearray(self.make_archive(flags=4))
+        with self.assertRaisesRegex(ValueError, "Encrypted"):
+            self.inspect_bytes(bytes(encrypted_archive))
+
