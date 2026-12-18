@@ -1,10 +1,11 @@
-"""Safe inventory and supported text extraction from XP PSARC ZIP exports."""
+"""Safe inventory and bounded text extraction from XP PSARC ZIP exports."""
 from __future__ import annotations
 
 import csv
 import io
 import json
 import stat
+import unicodedata
 import zipfile
 from collections import Counter
 from pathlib import Path, PurePosixPath
@@ -31,12 +32,14 @@ def _safe_zip_path(name: str) -> str:
     if name.startswith("/") or (len(name) >= 2 and name[1] == ":"):
         raise ValueError("ZIP contains an absolute path")
     parts = name.split("/")
-    if any(part in {"", ".", ".."} for part in parts):
+    if parts and parts[-1] == "":
+        parts = parts[:-1]
+    if not parts or any(part in {"", ".", ".."} for part in parts):
         raise ValueError("ZIP contains path traversal or invalid path segments")
-    normalized = PurePosixPath(name).as_posix()
+    normalized = unicodedata.normalize("NFC", PurePosixPath("/".join(parts)).as_posix())
     if normalized in {"", "."}:
         raise ValueError("ZIP contains an invalid path")
-    return normalized.rstrip("/")
+    return normalized
 
 
 def _category(path: str) -> str:
@@ -54,13 +57,18 @@ def _category(path: str) -> str:
     return "unknown"
 
 
-def _add_string(output: list[dict[str, Any]], path: str, key: str, value: str) -> None:
+def _add_string(output: list[dict[str, Any]], stats: dict[str, int], path: str, key: str, value: str) -> None:
     value = value.strip()
-    if value and len(output) < MAX_SCAN_STRINGS:
+    if not value:
+        return
+    stats["total"] += 1
+    if len(output) < MAX_SCAN_STRINGS:
         output.append({"path": path, "key": key, "text": value[:4000]})
 
 
-def _extract_supported_text(path: str, payload: bytes, output: list[dict[str, Any]]) -> str:
+def _extract_supported_text(
+    path: str, payload: bytes, output: list[dict[str, Any]], stats: dict[str, int]
+) -> str:
     ext = Path(path).suffix.lower()
     if ext not in {".xml", ".json", ".txt", ".csv"}:
         return "not_supported"
@@ -69,13 +77,13 @@ def _extract_supported_text(path: str, payload: bytes, output: list[dict[str, An
     except UnicodeDecodeError:
         return "non_utf8_skipped"
 
-    before = len(output)
+    before = stats["total"]
     remaining = MAX_SCAN_STRINGS_PER_FILE
 
     def add(key: str, value: Any) -> None:
         nonlocal remaining
         if remaining > 0 and isinstance(value, str):
-            _add_string(output, path, key, value)
+            _add_string(output, stats, path, key, value)
             remaining -= 1
 
     if ext == ".txt":
@@ -93,42 +101,67 @@ def _extract_supported_text(path: str, payload: bytes, output: list[dict[str, An
                 add(f"row:{row_no}/column:{col_no}", value)
     elif ext == ".json":
         data = json.loads(source)
-
-        def walk(value: Any, pointer: str = "") -> None:
-            if remaining <= 0:
-                return
+        stack: list[tuple[Any, str]] = [(data, "")]
+        visited = 0
+        while stack and remaining > 0:
+            value, pointer = stack.pop()
+            visited += 1
+            if visited > MAX_SCAN_STRINGS_PER_FILE * 4:
+                break
             if isinstance(value, str):
                 add(pointer or "/", value)
             elif isinstance(value, list):
-                for index, child in enumerate(value):
-                    walk(child, f"{pointer}/{index}")
+                for index in range(len(value) - 1, -1, -1):
+                    stack.append((value[index], f"{pointer}/{index}"))
             elif isinstance(value, dict):
-                for key, child in value.items():
+                for key, child in reversed(list(value.items())):
                     escaped = str(key).replace("~", "~0").replace("/", "~1")
-                    walk(child, f"{pointer}/{escaped}")
-
-        walk(data)
+                    stack.append((child, f"{pointer}/{escaped}"))
     else:
         import xml.etree.ElementTree as ET
         root = ET.fromstring(source)
-
-        def walk_xml(node: ET.Element, location: str) -> None:
-            if remaining <= 0:
-                return
+        stack: list[tuple[ET.Element, str]] = [(root, "/" + str(root.tag))]
+        visited = 0
+        while stack and remaining > 0:
+            node, location = stack.pop()
+            visited += 1
+            if visited > MAX_SCAN_STRINGS_PER_FILE * 4:
+                break
             if node.text:
                 add(location, node.text)
+            children = list(node)
             counts: Counter[str] = Counter()
-            for child in list(node):
-                counts[child.tag] += 1
-                walk_xml(child, f"{location}/{child.tag}[{counts[child.tag]}]")
-                if remaining <= 0:
-                    return
-            if node.tail:
+            indexed: list[tuple[ET.Element, str]] = []
+            for child in children:
+                counts[str(child.tag)] += 1
+                indexed.append((child, f"{location}/{child.tag}[{counts[str(child.tag)]}]"))
+            stack.extend(reversed(indexed))
+            if node.tail and remaining > 0:
                 add(location + "/tail", node.tail)
 
-        walk_xml(root, "/" + root.tag)
+    return "extracted" if stats["total"] > before else "no_strings"
 
-    return "extracted" if len(output) > before else "no_strings"
+
+def _register_path(path: str, is_directory: bool, node_types: dict[str, str], explicit: set[str]) -> None:
+    identity = path.casefold()
+    if identity in explicit:
+        raise ValueError("ZIP contains duplicate paths")
+    explicit.add(identity)
+    parts = path.split("/")
+    for index in range(1, len(parts)):
+        parent = "/".join(parts[:index]).casefold()
+        if node_types.get(parent) == "file":
+            raise ValueError("ZIP contains a file/directory path collision")
+        node_types[parent] = "directory"
+    existing = node_types.get(identity)
+    expected = "directory" if is_directory else "file"
+    if existing is not None and existing != expected:
+        raise ValueError("ZIP contains a file/directory path collision")
+    if not is_directory:
+        prefix = identity + "/"
+        if any(key.startswith(prefix) for key in node_types):
+            raise ValueError("ZIP contains a file/directory path collision")
+    node_types[identity] = expected
 
 
 def scan_extracted_zip(source: Path) -> dict[str, Any]:
@@ -140,8 +173,10 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
 
     resources: list[dict[str, Any]] = []
     strings: list[dict[str, Any]] = []
+    string_stats = {"total": 0}
     counts: Counter[str] = Counter()
-    seen: set[str] = set()
+    node_types: dict[str, str] = {}
+    explicit: set[str] = set()
     total_size = 0
     total_files = 0
     text_files_scanned = 0
@@ -152,16 +187,11 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
         if len(infos) > MAX_SCAN_ENTRIES:
             raise ValueError("ZIP contains more entries than the scanner limit")
         for info in infos:
-            if info.is_dir():
-                directory_name = info.filename.rstrip("/")
-                if directory_name:
-                    _safe_zip_path(directory_name)
-                continue
+            is_directory = info.is_dir() or info.filename.endswith("/")
             path = _safe_zip_path(info.filename)
-            identity = path.casefold()
-            if identity in seen:
-                raise ValueError("ZIP contains duplicate paths")
-            seen.add(identity)
+            _register_path(path, is_directory, node_types, explicit)
+            if is_directory:
+                continue
             mode = info.external_attr >> 16
             if stat.S_ISLNK(mode):
                 raise ValueError("ZIP contains a symbolic link")
@@ -180,9 +210,14 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
                 if info.file_size <= MAX_SCAN_TEXT_FILE_BYTES:
                     try:
                         payload = archive.read(info)
-                        row["text_status"] = _extract_supported_text(path, payload, strings)
+                        row["text_status"] = _extract_supported_text(path, payload, strings, string_stats)
                         text_files_scanned += 1
-                    except (UnicodeDecodeError, json.JSONDecodeError, ValueError, zipfile.BadZipFile, csv.Error, RecursionError):
+                        if row["text_status"] == "non_utf8_skipped":
+                            text_files_skipped += 1
+                    except (
+                        UnicodeDecodeError, json.JSONDecodeError, ValueError, zipfile.BadZipFile,
+                        csv.Error, RecursionError, RuntimeError, OSError,
+                    ):
                         row["text_status"] = "parse_error"
                         text_files_skipped += 1
                 else:
@@ -191,6 +226,7 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
             if len(resources) < MAX_SCAN_REPORT_ROWS:
                 resources.append(row)
 
+    actual_strings = string_stats["total"]
     return {
         "format": "XP PSARC extracted ZIP resource scan",
         "file_count": total_files,
@@ -201,8 +237,9 @@ def scan_extracted_zip(source: Path) -> dict[str, Any]:
         "resource_rows": resources,
         "resource_rows_truncated": total_files > len(resources),
         "text_strings": strings[:MAX_SCAN_REPORT_ROWS],
-        "text_strings_total": len(strings),
-        "text_strings_truncated": len(strings) > MAX_SCAN_REPORT_ROWS,
+        "text_strings_total": actual_strings,
+        "text_strings_omitted_by_limit": max(0, actual_strings - len(strings[:MAX_SCAN_REPORT_ROWS])),
+        "text_strings_truncated": actual_strings > min(MAX_SCAN_STRINGS, MAX_SCAN_REPORT_ROWS),
         "text_extraction_formats": ["UTF-8 XML", "UTF-8 JSON", "UTF-8 TXT", "UTF-8 CSV"],
         "limitations": [
             "This is an inventory scanner, not a decoder for proprietary game resource formats.",
