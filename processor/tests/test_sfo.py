@@ -39,7 +39,7 @@ class ParamSfoTests(unittest.TestCase):
             path = Path(tmp) / "PARAM.SFO"
             path.write_bytes(payload)
             result = parse_param_sfo(path)
-        self.assertEqual(result["TITLE"], "God of War III")
+        self.assertEqual(result["TITLE"], "Sample PS3 Game")
         self.assertEqual(result["TITLE_ID"], "BCUS98111")
         self.assertEqual(result["APP_VER"], "01.03")
         self.assertEqual(result["ATTRIBUTE"], 0)
