@@ -219,6 +219,81 @@ def decode_json_resource(data: bytes) -> dict[str, Any]:
     }
 
 
+def apply_json_translations(data: bytes, translations: dict[str, str]) -> dict[str, Any]:
+    """Apply pointer-keyed translations to existing JSON strings, preserving all other values."""
+    inspected = decode_json_resource(data)
+    try:
+        document = json.loads(data.decode("utf-8-sig"))
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError(f"Invalid JSON resource: {exc}") from exc
+
+    available = {entry["pointer"] for entry in inspected["entries"]}
+    unknown = set(translations) - available
+    if unknown:
+        raise ValueError("Translation contains unknown or non-string JSON pointers: " + ", ".join(sorted(unknown)[:10]))
+
+    def decode_pointer(pointer: str) -> list[str]:
+        if pointer == "":
+            return []
+        if not pointer.startswith("/"):
+            raise ValueError(f"Invalid JSON Pointer: {pointer}")
+        tokens = []
+        for token in pointer[1:].split("/"):
+            index = 0
+            while index < len(token):
+                if token[index] == "~":
+                    if index + 1 >= len(token) or token[index + 1] not in "01":
+                        raise ValueError(f"Invalid JSON Pointer escape: {pointer}")
+                    index += 2
+                else:
+                    index += 1
+            tokens.append(token.replace("~1", "/").replace("~0", "~"))
+        return tokens
+
+    for pointer, translated in translations.items():
+        if not isinstance(translated, str):
+            raise ValueError(f"Translation for {pointer} must be a string")
+        tokens = decode_pointer(pointer)
+        target: Any = document
+        for token in tokens[:-1]:
+            if isinstance(target, list):
+                if not token.isdigit() or (len(token) > 1 and token.startswith("0")):
+                    raise ValueError(f"Invalid array index in JSON Pointer: {pointer}")
+                index = int(token)
+                if index >= len(target):
+                    raise ValueError(f"JSON Pointer does not exist: {pointer}")
+                target = target[index]
+            elif isinstance(target, dict) and token in target:
+                target = target[token]
+            else:
+                raise ValueError(f"JSON Pointer does not exist: {pointer}")
+
+        if not tokens:
+            if not isinstance(target, str):
+                raise ValueError("The root JSON value is not a translatable string")
+            document = translated
+        else:
+            final = tokens[-1]
+            if isinstance(target, list):
+                if not final.isdigit() or (len(final) > 1 and final.startswith("0")):
+                    raise ValueError(f"Invalid array index in JSON Pointer: {pointer}")
+                index = int(final)
+                if index >= len(target) or not isinstance(target[index], str):
+                    raise ValueError(f"JSON Pointer does not identify a string: {pointer}")
+                target[index] = translated
+            elif isinstance(target, dict) and final in target and isinstance(target[final], str):
+                target[final] = translated
+            else:
+                raise ValueError(f"JSON Pointer does not identify a string: {pointer}")
+
+    return {
+        "format": "json",
+        "translated_count": len(translations),
+        "resource": document,
+        "note": "JSON structure and non-translated values are preserved; output formatting is normalized.",
+    }
+
+
 @app.post("/api/v1/inspect-resource")
 async def inspect_text_resource(file: UploadFile = File(...)) -> dict[str, Any]:
     """Inspect a standalone XML or JSON text resource without extracting archives."""
