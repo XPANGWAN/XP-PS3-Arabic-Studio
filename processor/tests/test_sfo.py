@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import build_report, decode_xml_resource, discover_assets, parse_param_sfo
+from main import apply_json_translations, build_report, decode_json_resource, decode_xml_resource, discover_assets, parse_param_sfo
 
 
 def make_sfo(entries):
@@ -105,6 +105,46 @@ class ParamSfoTests(unittest.TestCase):
         payload = (b"<n>" * 258) + b"deep" + (b"</n>" * 258)
         with self.assertRaisesRegex(ValueError, "nesting is too deep"):
             decode_xml_resource(payload)
+
+    def test_extracts_json_string_leaves_with_rfc6901_pointers(self):
+        result = decode_json_resource(
+            b'{"menu/title":"Start","items":["Play",{"a~b":"Options"}],"enabled":true,"count":4}'
+        )
+        self.assertEqual(result["format"], "json")
+        self.assertEqual(result["entry_count"], 3)
+        self.assertEqual(
+            result["entries"],
+            [
+                {"pointer": "/menu~1title", "text": "Start"},
+                {"pointer": "/items/0", "text": "Play"},
+                {"pointer": "/items/1/a~0b", "text": "Options"},
+            ],
+        )
+
+    def test_applies_json_translations_without_changing_other_values(self):
+        source = b'{"menu/title":"Start","items":["Play",{"a~b":"Options"}],"enabled":true,"count":4}'
+        result = apply_json_translations(
+            source,
+            {"/menu~1title": "ابدأ", "/items/1/a~0b": "الخيارات"},
+        )
+        self.assertEqual(result["translated_count"], 2)
+        self.assertEqual(result["resource"]["menu/title"], "ابدأ")
+        self.assertEqual(result["resource"]["items"], ["Play", {"a~b": "الخيارات"}])
+        self.assertIs(result["resource"]["enabled"], True)
+        self.assertEqual(result["resource"]["count"], 4)
+
+    def test_json_translation_rejects_unknown_pointers_and_non_string_values(self):
+        source = b'{"label":"Start"}'
+        for mapping in ({"/missing": "x"}, {"/label": 42}):
+            with self.subTest(mapping=mapping):
+                with self.assertRaises(ValueError):
+                    apply_json_translations(source, mapping)
+
+    def test_json_decoder_rejects_invalid_utf8_duplicate_keys_and_nonstandard_numbers(self):
+        for payload in (b"\\xff", b'{"x":"one","x":"two"}', b'{"number":NaN}', b'{"broken":'):
+            with self.subTest(payload=payload):
+                with self.assertRaises(ValueError):
+                    decode_json_resource(payload)
 
     def test_rejects_invalid_magic(self):
         with tempfile.TemporaryDirectory() as tmp:
