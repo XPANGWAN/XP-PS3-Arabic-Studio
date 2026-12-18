@@ -64,4 +64,4 @@ The processor test suite includes synthetic ISO9660 directory records embedded i
 - ZIP path traversal rejection;
 - IRD v6-v9 structure and CRC32 checks.
 
-These are deterministic unit tests, not substitutes for validation against user-supplied real IRD/game dumps.
+These deterministic unit tests cover ISO9660 and Joliet path decoding, multi-extent file mapping, wrapper-folder case handling, and ZIP safety. They are not substitutes for validation against user-supplied real IRD/game dumps.
