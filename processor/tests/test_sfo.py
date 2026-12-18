@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from main import parse_param_sfo
+from main import build_report, discover_assets, parse_param_sfo
 
 
 def make_sfo(entries):
@@ -43,6 +43,38 @@ class ParamSfoTests(unittest.TestCase):
         self.assertEqual(result["TITLE_ID"], "BCUS98111")
         self.assertEqual(result["APP_VER"], "01.03")
         self.assertEqual(result["ATTRIBUTE"], 0)
+
+    def test_discovers_assets_for_any_game_without_game_specific_assumptions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game = root / "PS3_GAME"
+            (game / "USRDIR").mkdir(parents=True)
+            (game / "PARAM.SFO").write_bytes(make_sfo([
+                ("TITLE", 0x0204, "Another Game"),
+                ("TITLE_ID", 0x0204, "BLES12345"),
+            ]))
+            (game / "USRDIR" / "strings.xml").write_text("<root/>", encoding="utf-8")
+            (game / "USRDIR" / "font.fnt").write_bytes(b"font")
+            (game / "USRDIR" / "data.psarc").write_bytes(b"archive")
+            (game / "USRDIR" / "logo.dds").write_bytes(b"image")
+            report = build_report(root)
+        self.assertEqual(report["game_metadata"]["TITLE"], "Another Game")
+        self.assertEqual(report["game_metadata"]["TITLE_ID"], "BLES12345")
+        counts = report["asset_discovery"]["category_counts"]
+        self.assertEqual(counts["text_config"], 1)
+        self.assertEqual(counts["fonts"], 1)
+        self.assertEqual(counts["archives"], 1)
+        self.assertEqual(counts["images"], 1)
+        self.assertIn("extension_counts", report["asset_discovery"])
+
+    def test_asset_discovery_labels_unknown_files(self):
+        report = discover_assets([
+            {"path": "PS3_GAME/USRDIR/a.unknown", "size": 1},
+            {"path": "PS3_GAME/USRDIR/b.xml", "size": 2},
+        ])
+        self.assertEqual(report["category_counts"]["other"], 1)
+        self.assertEqual(report["category_counts"]["text_config"], 1)
+        self.assertIn("not decoded", report["note"])
 
     def test_rejects_invalid_magic(self):
         with tempfile.TemporaryDirectory() as tmp:
