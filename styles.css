@@ -28,3 +28,8 @@ body.rtl .button-icon{margin-left:0;margin-right:9px;transform:rotate(180deg)}
 .upload-art>span svg{width:32px;height:32px}
 .empty-symbol svg{width:38px;height:38px}
 .project-arrow svg,.button-icon svg{width:17px;height:17px}
+
+
+/* Local Lucide-style SVG symbol library: no emoji glyphs or remote icon CDN. */
+.icon-library{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
+.nav-icon svg,.stat-icon svg,.action-symbol svg,.notice-icon svg,.upload-art>span svg,.empty-symbol svg,.project-arrow svg,.button-icon svg,.inline-vector{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
