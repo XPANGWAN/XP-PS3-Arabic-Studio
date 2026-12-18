@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ MAX_FILES_IN_REPORT = int(os.getenv("MAX_FILES_IN_REPORT", "500"))
 MAX_ASSET_SAMPLES = int(os.getenv("MAX_ASSET_SAMPLES", "30"))
 MAX_TEXT_RESOURCE_BYTES = int(os.getenv("MAX_TEXT_RESOURCE_BYTES", str(5 * 1024 * 1024)))
 MAX_XML_TEXT_ENTRIES = int(os.getenv("MAX_XML_TEXT_ENTRIES", "20000"))
+MAX_JSON_TEXT_ENTRIES = int(os.getenv("MAX_JSON_TEXT_ENTRIES", "20000"))
 EXTRACT_TIMEOUT_SECONDS = int(os.getenv("EXTRACT_TIMEOUT_SECONDS", "7200"))
 EXTRACT_BIN = os.getenv("EXTRACTPS3ISO_BIN", "extractps3iso")
 WORK_ROOT = Path(os.getenv("XP_WORK_ROOT", tempfile.gettempdir())) / "xp-ps3-arabic-studio"
@@ -157,15 +159,76 @@ def decode_xml_resource(data: bytes) -> dict[str, Any]:
     }
 
 
+def decode_json_resource(data: bytes) -> dict[str, Any]:
+    """Extract JSON string leaves with RFC 6901 pointers; never executes embedded content."""
+    if not data:
+        raise ValueError("JSON resource is empty")
+    if len(data) > MAX_TEXT_RESOURCE_BYTES:
+        raise ValueError("JSON resource exceeds the configured size limit")
+
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"JSON resource contains invalid numeric constant: {value}")
+
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"JSON resource contains duplicate object key: {key}")
+            result[key] = value
+        return result
+
+    try:
+        document = json.loads(
+            data.decode("utf-8-sig"),
+            parse_constant=reject_constant,
+            object_pairs_hook=unique_object,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise ValueError(f"Invalid JSON resource: {exc}") from exc
+
+    entries: list[dict[str, str]] = []
+
+    def escape_pointer(segment: str) -> str:
+        return segment.replace("~", "~0").replace("/", "~1")
+
+    def visit(value: Any, pointer: str = "", depth: int = 0) -> None:
+        if depth > 256:
+            raise ValueError("JSON resource nesting is too deep")
+        if isinstance(value, str):
+            if value.strip():
+                entries.append({"pointer": pointer, "text": value})
+                if len(entries) > MAX_JSON_TEXT_ENTRIES:
+                    raise ValueError("JSON resource contains too many text entries")
+        elif isinstance(value, dict):
+            for key, child in value.items():
+                visit(child, pointer + "/" + escape_pointer(key), depth + 1)
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                visit(child, pointer + "/" + str(index), depth + 1)
+
+    try:
+        visit(document)
+    except RecursionError as exc:
+        raise ValueError("JSON resource nesting is too deep") from exc
+
+    return {
+        "format": "json",
+        "entry_count": len(entries),
+        "entries": entries,
+        "note": "String extraction only. JSON structure and source file are unchanged; pointers use RFC 6901 escaping.",
+    }
+
+
 @app.post("/api/v1/inspect-resource")
 async def inspect_text_resource(file: UploadFile = File(...)) -> dict[str, Any]:
-    """Inspect a supported standalone XML resource without extracting archives."""
-    if not file.filename or Path(file.filename).suffix.lower() != ".xml":
-        raise HTTPException(status_code=400, detail="Only standalone .xml resources are supported.")
+    """Inspect a standalone XML or JSON text resource without extracting archives."""
+    suffix = Path(file.filename).suffix.lower() if file.filename else ""
+    if suffix not in {".xml", ".json"}:
+        raise HTTPException(status_code=400, detail="Only standalone .xml and .json resources are supported.")
     try:
         data = await file.read(MAX_TEXT_RESOURCE_BYTES + 1)
         try:
-            decoded = decode_xml_resource(data)
+            decoded = decode_xml_resource(data) if suffix == ".xml" else decode_json_resource(data)
         except ValueError as exc:
             status = 413 if "size limit" in str(exc) else 422
             raise HTTPException(status_code=status, detail=str(exc)) from exc
