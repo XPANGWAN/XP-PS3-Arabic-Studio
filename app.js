@@ -177,8 +177,8 @@
   $("exportScannedStrings").addEventListener("click",()=>{
     const rows=latestScanReport?.text_strings||[];if(!rows.length)return;
     const quote=value=>'"'+String(value??"").replace(/"/g,'""')+'"';
-    const csv=["resource,key,text",...rows.map(row=>[row.path,row.key,row.text].map(quote).join(","))].join("\\r\\n");
-    const url=URL.createObjectURL(new Blob(["\\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
+    const csv=["resource,key,text",...rows.map(row=>[row.path,row.key,row.text].map(quote).join(","))].join("\r\n");
+    const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));
     const link=document.createElement("a");link.href=url;link.download="xp-ps3-extracted-strings.csv";link.click();URL.revokeObjectURL(url);
     toast(tmsg("تم تصدير النصوص إلى CSV.","Text strings exported to CSV."));
   });
