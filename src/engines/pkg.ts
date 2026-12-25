@@ -63,16 +63,16 @@ export async function buildDebugGameDataPatchPkg(titleId:string,files:Array<{pat
  for(const e of entries){table.set(e.name,cursor);cursor+=align16(e.name.length);}
  const dataSize=table.length+entries.reduce((n,e)=>n+align16(e.data.length),0),totalSize=dataSize+0x1a0;
  const contentId=new TextEncoder().encode("CUSTOM-"+titleId+"_00-0000000000000000");
- const packHeader=(qa:Uint8Array,license:Uint8Array)=>{
+ const packHeader=(qa:Uint8Array,license:Uint8Array,cid:Uint8Array)=>{
   const h=new Uint8Array(0x80),v=new DataView(h.buffer);
   be(v,0,0x7f504b47,32);be(v,4,0,16);be(v,6,1,16);be(v,8,0xc0,32);be(v,12,5,32);be(v,16,0x80,32);be(v,20,count,32);be(v,24,totalSize,64);be(v,32,0x140,64);be(v,40,dataSize,64);
-  h.set(contentId,0x30);h.set(qa,0x60);h.set(license,0x70);return h;
+  h.set(cid,0x30);h.set(qa,0x60);h.set(license,0x70);return h;
  };
- const zeros16=new Uint8Array(16),emptyHeader=packHeader(zeros16,zeros16);
+ const zeros16=new Uint8Array(16),emptyHeader=packHeader(zeros16,zeros16,new Uint8Array(0x30));
  const qa=(await sha1(concat(table,emptyHeader,table))).subarray(0,16);
  const licenseContext=keyContext(qa);licenseContext.fill(255,56,64);
  const klicensee=await cryptAdvance(licenseContext,new Uint8Array(16));
- const header=packHeader(qa,klicensee),headerSha=(await sha1(header)).slice(3,19);
+ const header=packHeader(qa,klicensee,contentId),headerSha=(await sha1(header)).slice(3,19);
  const metadata=new Uint8Array(0x40),mv=new DataView(metadata.buffer);
  const values=[1,4,3,2,4,4,3,4,8,4,8];values.forEach((x,i)=>be(mv,i*4,x,32));
  be(mv,44,0,16);be(mv,46,0,16);mv.setFloat32(48,dataSize,false);be(mv,52,5,32);be(mv,56,4,32);be(mv,60,0x1061,16);be(mv,62,0,16);
