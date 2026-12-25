@@ -9,15 +9,14 @@ from unittest.mock import patch
 from app.main import ApiKeyMiddleware, RateLimitMiddleware
 
 
+async def endpoint(scope, receive, send):
+    await send({"type": "http.response.start", "status": 200, "headers": []})
+    await send({"type": "http.response.body", "body": b"ok"})
+
+
 class MiddlewareTestHelpers:
     def run_request(self, middleware, path="/api/v1/capabilities", authorization=None):
         events = []
-
-        async def app(scope, receive, send):
-            events.append(("app", 200))
-            await send({"type": "http.response.start", "status": 200, "headers": []})
-            await send({"type": "http.response.body", "body": b"ok"})
-
         headers = []
         if authorization is not None:
             headers.append((b"authorization", authorization.encode("latin1")))
@@ -36,13 +35,18 @@ class MiddlewareTestHelpers:
             if message["type"] == "http.response.start":
                 events.append(("response", message["status"], dict(message.get("headers", []))))
 
+        async def tracked_endpoint(scope, receive, send):
+            events.append(("app", 200))
+            await endpoint(scope, receive, send)
+
+        middleware.app = tracked_endpoint
         asyncio.run(middleware(scope, receive, send))
         return events
 
 
 class ApiKeyMiddlewareTests(MiddlewareTestHelpers, unittest.TestCase):
     def request(self, path, authorization=None):
-        middleware = ApiKeyMiddleware(lambda *_: None)
+        middleware = ApiKeyMiddleware(endpoint)
         middleware.api_key = "test-secret"
         return self.run_request(middleware, path, authorization)
 
@@ -59,7 +63,7 @@ class ApiKeyMiddlewareTests(MiddlewareTestHelpers, unittest.TestCase):
 
 class RateLimitMiddlewareTests(MiddlewareTestHelpers, unittest.TestCase):
     def setUp(self):
-        self.middleware = RateLimitMiddleware(lambda *_: None)
+        self.middleware = RateLimitMiddleware(endpoint)
 
     def test_allows_sixty_requests_then_rejects_the_sixty_first(self):
         with patch("app.main.XP_ENVIRONMENT", "production"):
