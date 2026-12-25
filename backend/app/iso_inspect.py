@@ -105,16 +105,44 @@ def _parse_udf_descriptor(block: bytes, sector_number: int) -> dict:
             "partition_length_sectors": struct.unpack_from("<I", block, 192)[0],
         })
     elif tag_id == 6:  # Logical Volume Descriptor
-        extent_length, extent_location = struct.unpack_from("<II", block, 248)
+        extent_length, extent_location, partition_reference = struct.unpack_from("<IIH", block, 248)
+        map_table_length = struct.unpack_from("<I", block, 264)[0]
+        map_count = struct.unpack_from("<I", block, 268)[0]
+        partition_maps = []
+        map_start = 440
+        map_end = map_start + map_table_length
+        if map_end <= SECTOR_SIZE and map_count <= map_table_length // 2:
+            cursor = map_start
+            for map_index in range(map_count):
+                if cursor + 2 > map_end:
+                    break
+                map_type, map_length = block[cursor], block[cursor + 1]
+                if map_length < 2 or cursor + map_length > map_end:
+                    break
+                item = {"index": map_index, "type": map_type, "length": map_length}
+                if map_type == 1 and map_length == 6:
+                    volume_sequence, partition_number = struct.unpack_from("<HH", block, cursor + 2)
+                    item.update({
+                        "kind": "type-1-physical",
+                        "volume_sequence_number": volume_sequence,
+                        "partition_number": partition_number,
+                    })
+                else:
+                    item["kind"] = "unsupported"
+                partition_maps.append(item)
+                cursor += map_length
         record.update({
             "kind": "logical-volume-descriptor",
-            "logical_volume_identifier": _decode_dstring(block[20:148]),
+            "logical_volume_identifier": _decode_dstring(block[84:212]),
             "logical_block_size": struct.unpack_from("<I", block, 212)[0],
             "file_set_descriptor_sequence": {
                 "length_bytes": extent_length & 0x3FFFFFFF,
                 "extent_type": extent_length >> 30,
-                "location_sector": extent_location,
+                "location_block": extent_location,
+                "partition_reference": partition_reference,
             },
+            "partition_maps": partition_maps,
+            "partition_map_table_valid": map_end <= SECTOR_SIZE and cursor == map_end if map_table_length else map_count == 0,
         })
     elif tag_id == 8:
         record["kind"] = "terminating-descriptor"
@@ -157,6 +185,103 @@ def _inspect_vds(stream: BinaryIO, total_sectors: int, extent: dict) -> dict:
             result["warnings"].append("VDS descriptor count reached the safety limit")
     if not result["complete"]:
         result["warnings"].append("No valid terminating descriptor was found in the scanned VDS")
+    return result
+
+
+
+def _inspect_file_set_descriptor(
+    stream: BinaryIO,
+    total_sectors: int,
+    logical_volume: dict,
+    partitions: list[dict],
+) -> dict:
+    extent = logical_volume["file_set_descriptor_sequence"]
+    result = {"status": "not-read", "warnings": []}
+    if extent["extent_type"] != 0:
+        result["status"] = "unsupported-extent-type"
+        result["warnings"].append("File Set Descriptor extent is not recorded as a normal extent")
+        return result
+    length = extent["length_bytes"]
+    if length < 512 or length > MAX_VDS_BYTES:
+        result["status"] = "invalid-extent-length"
+        result["warnings"].append("File Set Descriptor extent length is outside the supported bounds")
+        return result
+    if logical_volume["logical_block_size"] != SECTOR_SIZE:
+        result["status"] = "unsupported-logical-block-size"
+        result["warnings"].append("Only 2048-byte UDF logical blocks are currently supported")
+        return result
+
+    map_index = extent["partition_reference"]
+    maps = logical_volume.get("partition_maps", [])
+    if map_index >= len(maps):
+        result["status"] = "unresolved-partition-map"
+        result["warnings"].append("File Set Descriptor references a missing partition map")
+        return result
+    partition_map = maps[map_index]
+    if partition_map.get("kind") != "type-1-physical":
+        result["status"] = "unsupported-partition-map"
+        result["warnings"].append("File Set Descriptor partition map is not a supported Type 1 map")
+        return result
+    partition = next(
+        (item for item in partitions
+         if item["partition_number"] == partition_map["partition_number"]),
+        None,
+    )
+    if partition is None:
+        result["status"] = "unresolved-partition"
+        result["warnings"].append("No Partition Descriptor matches the File Set Descriptor map")
+        return result
+
+    location = extent["location_block"]
+    partition_length = partition["partition_length_sectors"]
+    if location >= partition_length:
+        result["status"] = "extent-outside-partition"
+        result["warnings"].append("File Set Descriptor location exceeds its partition")
+        return result
+    physical_sector = partition["partition_start_sector"] + location
+    if physical_sector >= total_sectors or physical_sector + math.ceil(length / SECTOR_SIZE) > total_sectors:
+        result["status"] = "extent-outside-image"
+        result["warnings"].append("File Set Descriptor extent points outside the image")
+        return result
+    if location + math.ceil(length / SECTOR_SIZE) > partition_length:
+        result["status"] = "extent-outside-partition"
+        result["warnings"].append("File Set Descriptor extent crosses the partition boundary")
+        return result
+
+    block = _read_sector(stream, physical_sector, total_sectors)
+    if block is None:
+        result["status"] = "short-read"
+        result["warnings"].append("File Set Descriptor sector could not be read completely")
+        return result
+    tag = _descriptor_tag(block)
+    if not tag or not tag.get("valid") or tag.get("tag_id") != 256:
+        result["status"] = "invalid-descriptor-tag"
+        result["warnings"].append("Expected a valid File Set Descriptor tag (256)")
+        return result
+    if not tag.get("descriptor_crc_valid"):
+        result["status"] = "invalid-descriptor-crc"
+        result["warnings"].append("File Set Descriptor CRC validation failed")
+        return result
+    if tag.get("location") != location:
+        result["status"] = "tag-location-mismatch"
+        result["warnings"].append("File Set Descriptor tag location does not match its logical block")
+        return result
+
+    root_length, root_location, root_partition_ref = struct.unpack_from("<IIH", block, 400)
+    result.update({
+        "status": "parsed",
+        "physical_sector": physical_sector,
+        "logical_block": location,
+        "file_set_number": struct.unpack_from("<I", block, 40)[0],
+        "file_set_descriptor_number": struct.unpack_from("<I", block, 44)[0],
+        "file_set_identifier": _decode_dstring(block[304:336]),
+        "root_directory_icb": {
+            "length_bytes": root_length & 0x3FFFFFFF,
+            "extent_type": root_length >> 30,
+            "location_block": root_location,
+            "partition_reference": root_partition_ref,
+        },
+    })
     return result
 
 
@@ -263,7 +388,12 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
             for item in valid if item.get("kind") == "partition-descriptor"
         ]
         result["udf"]["logical_volume_descriptors"] = [
-            {key: item[key] for key in ("sector", "logical_volume_identifier", "logical_block_size", "file_set_descriptor_sequence")}
+            {key: item[key] for key in ("sector", "logical_volume_identifier", "logical_block_size", "file_set_descriptor_sequence", "partition_maps", "partition_map_table_valid")}
             for item in valid if item.get("kind") == "logical-volume-descriptor"
         ]
+        if result["udf"]["logical_volume_descriptors"]:
+            logical_volume = result["udf"]["logical_volume_descriptors"][0]
+            result["udf"]["file_set_descriptor"] = _inspect_file_set_descriptor(
+                stream, total_sectors, logical_volume, result["udf"]["partition_descriptors"]
+            )
     return result
