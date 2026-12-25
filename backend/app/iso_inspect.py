@@ -111,6 +111,7 @@ def _parse_udf_descriptor(block: bytes, sector_number: int) -> dict:
         partition_maps = []
         map_start = 440
         map_end = map_start + map_table_length
+        cursor = map_start
         if map_end <= SECTOR_SIZE and map_count <= map_table_length // 2:
             cursor = map_start
             for map_index in range(map_count):

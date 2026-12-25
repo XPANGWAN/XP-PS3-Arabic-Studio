@@ -36,12 +36,24 @@ def make_vds_descriptor(tag_id, sector):
         struct.pack_into("<I", block, 192, 10000)
         set_tag(block, tag_id, sector, 196)
     elif tag_id == 6:
-        block[20:34] = b"XP LOGICAL\x00\x00\x00\x08"
+        block[84:97] = b"XP LOGICAL\x00\x00\x08"
         struct.pack_into("<I", block, 212, SECTOR_SIZE)
-        struct.pack_into("<II", block, 248, 0, 0)
-        set_tag(block, tag_id, sector, 440)
+        struct.pack_into("<IIH", block, 248, SECTOR_SIZE, 2, 0)
+        struct.pack_into("<II", block, 264, 6, 1)
+        block[440:446] = bytes((1, 6, 1, 0, 0, 0))
+        set_tag(block, tag_id, sector, 446)
     else:
         set_tag(block, tag_id, sector, 0)
+    return bytes(block)
+
+
+
+def make_file_set_descriptor():
+    block = bytearray(SECTOR_SIZE)
+    struct.pack_into("<IIH", block, 400, SECTOR_SIZE, 3, 0)
+    block[304:314] = b"XP FILESET"
+    block[335] = 8
+    set_tag(block, 256, 2, 472)
     return bytes(block)
 
 
@@ -79,6 +91,7 @@ class DiscImageInspectionTests(unittest.TestCase):
         for index, tag_id in enumerate((1, 5, 6, 8)):
             sector = 300 + index
             image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
+        image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
         result = inspect_disc_image(io.BytesIO(image))
         udf = result["udf"]
         self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
@@ -87,6 +100,11 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["partition_descriptors"][0]["partition_start_sector"], 400)
         self.assertEqual(udf["partition_descriptors"][0]["partition_length_sectors"], 10000)
         self.assertEqual(udf["logical_volume_descriptors"][0]["logical_block_size"], SECTOR_SIZE)
+        self.assertEqual(udf["logical_volume_descriptors"][0]["logical_volume_identifier"], "XP LOGICAL")
+        self.assertTrue(udf["logical_volume_descriptors"][0]["partition_map_table_valid"])
+        self.assertEqual(udf["file_set_descriptor"]["status"], "parsed")
+        self.assertEqual(udf["file_set_descriptor"]["file_set_identifier"], "XP FILESET")
+        self.assertEqual(udf["file_set_descriptor"]["root_directory_icb"]["location_block"], 3)
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
