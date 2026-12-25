@@ -61,8 +61,9 @@ def _normalise_patch_path(value: str) -> str:
     if "\\" in value or value.startswith("/") or any(ord(ch) < 32 for ch in value):
         raise PkgBuildError("Absolute paths, backslashes, and control characters are not allowed")
     path = value
-    if path[:10].casefold() == "ps3_game/":
-        path = path[10:]
+    prefix = "PS3_GAME/"
+    if path[:len(prefix)].casefold() == prefix.casefold():
+        path = path[len(prefix):]
     parts = path.split("/")
     if any(not part or part in (".", "..") or len(part) > 255 for part in parts):
         raise PkgBuildError("A package path contains an invalid path component")
