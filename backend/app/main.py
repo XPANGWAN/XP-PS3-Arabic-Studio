@@ -74,7 +74,7 @@ class MaxBodySizeMiddleware:
         await send({"type": "http.response.start", "status": 400, "headers": [
             (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())
         ]})
-        await send({"type": "http.response.body", "body": payload)
+        await send({"type": "http.response.body", "body": payload})
 
 
 app = FastAPI(

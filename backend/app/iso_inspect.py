@@ -37,7 +37,7 @@ def _descriptor_tag(sector: bytes) -> dict | None:
     if len(sector) != SECTOR_SIZE:
         return None
     tag_id, version, checksum, reserved, serial, crc, crc_len, location = struct.unpack_from(
-        "<HBBHHHHI", sector, 0
+        "<HHBBHHHI", sector, 0
     )
     calculated_checksum = (sum(sector[:4]) + sum(sector[5:16])) & 0xFF
     if checksum != calculated_checksum:
