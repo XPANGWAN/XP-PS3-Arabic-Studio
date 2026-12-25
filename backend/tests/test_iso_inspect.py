@@ -2,7 +2,7 @@ import io
 import struct
 import unittest
 
-from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image, _parse_file_identifier_descriptors
+from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image, _parse_file_identifier_descriptors, _inspect_root_file_entry
 
 
 def set_tag(block, tag_id, location, body_length=0):
@@ -181,6 +181,54 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(nested["name"], "SELF")
         self.assertEqual(nested["children"], [])
         self.assertTrue(any("loop detected" in warning for warning in nested["child_warnings"]))
+
+    def test_parses_extended_file_entry_with_long_allocation_descriptor(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        block = bytearray(SECTOR_SIZE)
+        block[25] = 4
+        struct.pack_into("<H", block, 30, 1)
+        struct.pack_into("<Q", block, 56, SECTOR_SIZE)
+        struct.pack_into("<Q", block, 72, 1)
+        struct.pack_into("<I", block, 208, 0)
+        struct.pack_into("<I", block, 212, 16)
+        struct.pack_into("<IIH", block, 216, SECTOR_SIZE, 7, 0)
+        set_tag(block, 266, 3, 216)
+        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = block
+        logical_volume = {
+            "logical_block_size": SECTOR_SIZE,
+            "partition_maps": [{"kind": "type-1-physical", "partition_number": 0}],
+        }
+        partitions = [{"partition_number": 0, "partition_start_sector": 400, "partition_length_sectors": 10000}]
+        root_icb = {"extent_type": 0, "length_bytes": SECTOR_SIZE, "location_block": 3, "partition_reference": 0}
+        result = _inspect_root_file_entry(io.BytesIO(image), 600, logical_volume, partitions, root_icb)
+        self.assertEqual(result["status"], "parsed")
+        self.assertEqual(result["kind"], "extended-file-entry")
+        self.assertEqual(result["allocation_descriptors"][0]["type"], "long")
+        self.assertEqual(result["allocation_descriptors"][0]["location_block"], 7)
+
+    def test_parses_extended_file_entry_with_extended_allocation_descriptor(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        block = bytearray(SECTOR_SIZE)
+        block[25] = 4
+        struct.pack_into("<H", block, 30, 2)
+        struct.pack_into("<Q", block, 56, SECTOR_SIZE)
+        struct.pack_into("<Q", block, 72, 1)
+        struct.pack_into("<I", block, 208, 0)
+        struct.pack_into("<I", block, 212, 20)
+        struct.pack_into("<IIIIH", block, 216, SECTOR_SIZE, SECTOR_SIZE, SECTOR_SIZE, 8, 0)
+        set_tag(block, 266, 3, 220)
+        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = block
+        logical_volume = {
+            "logical_block_size": SECTOR_SIZE,
+            "partition_maps": [{"kind": "type-1-physical", "partition_number": 0}],
+        }
+        partitions = [{"partition_number": 0, "partition_start_sector": 400, "partition_length_sectors": 10000}]
+        root_icb = {"extent_type": 0, "length_bytes": SECTOR_SIZE, "location_block": 3, "partition_reference": 0}
+        result = _inspect_root_file_entry(io.BytesIO(image), 600, logical_volume, partitions, root_icb)
+        self.assertEqual(result["status"], "parsed")
+        self.assertEqual(result["allocation_descriptors"][0]["type"], "extended")
+        self.assertEqual(result["allocation_descriptors"][0]["recorded_length_bytes"], SECTOR_SIZE)
+        self.assertEqual(result["allocation_descriptors"][0]["location_block"], 8)
 
     def test_rejects_file_identifier_with_invalid_crc(self):
         descriptor = bytearray(make_file_identifier_descriptor())
