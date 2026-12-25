@@ -194,7 +194,7 @@ class RateLimitMiddleware:
             window = self.hits.setdefault(ip, deque())
             while window and now - window[0] >= 60:
                 window.popleft()
-            if len(window) >= 12:
+            if len(window) >= 60:
                 payload = b'{"detail":"Rate limit exceeded; retry in one minute"}'
                 await send({"type": "http.response.start", "status": 429, "headers": [
                     (b"content-type", b"application/json"), (b"retry-after", b"60"),
