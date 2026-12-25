@@ -87,6 +87,18 @@ def make_file_identifier_descriptor(name="GAME", characteristics=0, icb_location
     return bytes(block[:aligned_length])
 
 
+def make_regular_file_entry():
+    block = bytearray(SECTOR_SIZE)
+    block[25] = 5  # Regular file
+    struct.pack_into("<H", block, 30, 3)  # Embedded allocation descriptors
+    struct.pack_into("<Q", block, 56, 4)
+    struct.pack_into("<I", block, 168, 0)
+    struct.pack_into("<I", block, 172, 4)
+    block[176:180] = b"DATA"
+    set_tag(block, 261, 6, 164)
+    return bytes(block)
+
+
 def make_child_directory_file_entry():
     block = bytearray(SECTOR_SIZE)
     embedded_fid = make_file_identifier_descriptor("SELF", 2, 5, 5)
@@ -135,10 +147,11 @@ class DiscImageInspectionTests(unittest.TestCase):
             sector = 300 + index
             image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
         image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
-        directory_data = make_file_identifier_descriptor() + make_file_identifier_descriptor("SUBDIR", 2, 5)
+        directory_data = make_file_identifier_descriptor("GAME", 0, 6) + make_file_identifier_descriptor("SUBDIR", 2, 5)
         image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry(len(directory_data))
         image[404 * SECTOR_SIZE:404 * SECTOR_SIZE + len(directory_data)] = directory_data
         image[405 * SECTOR_SIZE:406 * SECTOR_SIZE] = make_child_directory_file_entry()
+        image[406 * SECTOR_SIZE:407 * SECTOR_SIZE] = make_regular_file_entry()
         result = inspect_disc_image(io.BytesIO(image))
         udf = result["udf"]
         self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
@@ -158,6 +171,8 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_type"], 0)
         self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_count"], 1)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["name"], "GAME")
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["file_entry"]["file_type"], 5)
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["file_entry"]["information_length"], 4)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 5)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["name"], "SUBDIR")
         nested = udf["root_directory_file_entry"]["directory_entries"][1]["children"][0]
