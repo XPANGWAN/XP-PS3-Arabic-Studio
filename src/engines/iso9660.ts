@@ -11,9 +11,9 @@ const le32=(b:Uint8Array,p:number)=>(b[p]|b[p+1]<<8|b[p+2]<<16|b[p+3]<<24)>>>0;
 const be32=(b:Uint8Array,p:number)=>(b[p]*0x1000000+b[p+1]*0x10000+b[p+2]*0x100+b[p+3])>>>0;
 function parseRecord(b:Uint8Array,p:number,end:number):IsoFileItem|null{
  const n=b[p];if(!n)return null;if(n<34||p+n>end)bad("سجل دليل ISO-9660 مقطوع.");
- const extent=le32(b,p+2),size=le32(b,p+10);
+ const extent=le32(b,p+2)+b[p+1],size=le32(b,p+10);
  if(extent!==be32(b,p+6)||size!==be32(b,p+14))bad("نسختا Little/Big Endian في سجل ISO غير متطابقتين.");
- const flags=b[p+25],idLen=b[p+32];if(33+idLen>n)bad("اسم ملف ISO يتجاوز حدود السجل.");
+ const flags=b[p+25],idLen=b[p+32];if(b[p+26]!==0||b[p+27]!==0)bad("ملفات ISO المتداخلة/interleaved غير مدعومة.");if(33+idLen>n)bad("اسم ملف ISO يتجاوز حدود السجل.");
  if(idLen===1&&(b[p+33]===0||b[p+33]===1))return null;
  let name="";for(let i=0;i<idLen;i++)name+=String.fromCharCode(b[p+33+i]);
  name=name.replace(/;\d+$/,"").replace(/\.$/,"");
