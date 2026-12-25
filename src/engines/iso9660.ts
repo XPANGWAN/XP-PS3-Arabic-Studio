@@ -17,18 +17,18 @@ function parseRecord(b:Uint8Array,p:number,end:number):IsoFileItem|null{
  if(idLen===1&&(b[p+33]===0||b[p+33]===1))return null;
  let name="";for(let i=0;i<idLen;i++)name+=String.fromCharCode(b[p+33+i]);
  name=name.replace(/;\d+$/,"").replace(/\.$/,"");
- if(!name||name.includes("/")||name.includes("\\")||/[\x00-\x1f]/.test(name))bad("اسم ملف ISO غير آمن.");
+ if(!name||name==="."||name===".."||name.includes("/")||name.includes("\\")||/[\x00-\x1f]/.test(name))bad("اسم ملف ISO غير آمن.");
  return {path:name,size,extent,isDirectory:(flags&2)!==0,multiExtent:(flags&0x80)!==0};
 }
-async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,seen:Set<string>,count:{n:number},out:IsoFileItem[]):Promise<void>{
+async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,volumeSectors:number,seen:Set<string>,count:{n:number;bytes:number},out:IsoFileItem[]):Promise<void>{
  if(depth>MAX_DEPTH)bad("تجاوز عمق مجلدات ISO الحد الآمن.");
- if(dir.multiExtent||dir.size>MAX_DIR)bad("المجلد متعدد الامتدادات أو يتجاوز 4 MiB.");
+ if(dir.multiExtent||dir.size>MAX_DIR)bad("المجلد متعدد الامتدادات أو يتجاوز 4 MiB.");\n if(dir.extent+Math.ceil(dir.size/SECTOR)>volumeSectors)bad("امتداد مجلد ISO يتجاوز حجم الصورة المعلن.");\n count.bytes+=dir.size;if(count.bytes>64*1024*1024)bad("إجمالي بيانات المجلدات يتجاوز حد 64 MiB.");
  const key=dir.extent+":"+dir.size;if(seen.has(key))bad("تم اكتشاف حلقة في شجرة مجلدات ISO.");seen.add(key);
  const bytes=await readRange(file,dir.extent*SECTOR,dir.size);let p=0;
  while(p<bytes.length){const n=bytes[p];if(!n){p+=SECTOR-p%SECTOR;continue;}
   const item=parseRecord(bytes,p,bytes.length);if(item){const path=prefix?prefix+"/"+item.path:item.path;if(path.length>1024)bad("مسار ملف ISO طويل جداً.");
    count.n++;if(count.n>MAX_ENTRIES)bad("عدد ملفات ISO يتجاوز 10000 عنصر.");
-   const entry={...item,path};out.push(entry);if(entry.isDirectory)await walk(file,entry,path,depth+1,seen,count,out);
+   const entry={...item,path};out.push(entry);if(entry.isDirectory)await walk(file,entry,path,depth+1,volumeSectors,seen,count,out);
   }p+=n;
  }seen.delete(key);
 }
@@ -46,7 +46,7 @@ async function rootOf(file:File){
 }
 export async function inspectIso9660(file:File):Promise<{volume_identifier:string;volume_sectors:number;files:IsoFileItem[]}>{
  const {root,volumeId,sectors}=await rootOf(file),files:IsoFileItem[]=[];
- await walk(file,root,"",0,new Set(),{n:0},files);
+ await walk(file,root,"",0,sectors,new Set(),{n:0,bytes:0},files);
  return {volume_identifier:volumeId,volume_sectors:sectors,files};
 }
 export async function extractIso9660File(file:File,path:string):Promise<Uint8Array>{
