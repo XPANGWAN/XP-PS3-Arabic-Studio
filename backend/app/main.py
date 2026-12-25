@@ -294,7 +294,7 @@ async def inspect_psarc_endpoint(file: UploadFile = File(...)):
         file.file.seek(0, 2)
         size = file.file.tell()
         if size > MAX_ARCHIVE_BYTES:
-            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 256 MiB limit")
+            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 300 MiB limit")
         file.file.seek(0)
         _, summary = await run_in_threadpool(inspect_psarc, file.file)
         return summary

@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from typing import BinaryIO
 
 
-MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 300 * 1024 * 1024
+MAX_REBUILD_TOTAL_BYTES = 128 * 1024 * 1024
 MAX_ENTRIES = 10_000
 MAX_ENTRY_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_EXTRACTED_BYTES = 256 * 1024 * 1024
@@ -269,15 +270,18 @@ def rebuild_psarc(stream: BinaryIO, replacements: list[tuple[str, bytes]]) -> by
         if payload is None:
             payload = _extract_entry(stream, info, entry)
         total += len(payload)
-        if total > MAX_TOTAL_EXTRACTED_BYTES:
-            raise PsarcError("Rebuilt PSARC content exceeds the 256 MiB safety limit")
+        if total > MAX_REBUILD_TOTAL_BYTES:
+            raise PsarcError("Rebuild input exceeds the 128 MiB safety limit")
         files.append((entry.path, payload))
     rebuilt = build_psarc(files, info.block_size, info.flags, info.version)
     # Re-open and extract every entry to validate the generated archive.
     check_info, _ = inspect_psarc(io.BytesIO(rebuilt))
     check_stream = io.BytesIO(rebuilt)
     for path, expected in files:
-        actual, _ = extract_psarc_file(check_stream, path)
+        checked_entry = next((item for item in check_info.entries if item.path == path), None)
+        if checked_entry is None:
+            raise PsarcError("Rebuilt PSARC lost an expected entry")
+        actual = _extract_entry(check_stream, check_info, checked_entry)
         if actual != expected:
             raise PsarcError("Rebuilt PSARC failed its content round-trip validation")
     return rebuilt
