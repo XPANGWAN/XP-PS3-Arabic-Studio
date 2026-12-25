@@ -57,6 +57,7 @@ const encodeResourceBytes = (resource: GameResource): Uint8Array => {
   catch { return new Uint8Array(0); }
 };
 type DiscFileItem = { path: string; size: number };
+type PsarcFileItem = { path: string; size: number; blocks: number };
 type DiscDirectoryEntry = { name: string; is_directory?: boolean; is_deleted?: boolean; is_parent?: boolean; child_file_entry_status?: string; file_entry?: { file_type?: number; information_length?: number }; children?: DiscDirectoryEntry[] };
 const flattenDiscFiles = (entries: DiscDirectoryEntry[], prefix = ""): DiscFileItem[] => entries.flatMap(item => { const path = prefix ? prefix + "/" + item.name : item.name; const own = !item.is_directory && !item.is_deleted && !item.is_parent && item.child_file_entry_status === "parsed" && item.file_entry?.file_type === 5 ? [{ path, size: item.file_entry.information_length || 0 }] : []; return own.concat(flattenDiscFiles(item.children || [], path)); });
 const isPkgResourcePath = (value: string): boolean => {
@@ -72,7 +73,7 @@ type Project = {
   id: string; name: string; titleId: string; region: string; version: string;
   createdAt: string; entries: Entry[]; resources?: GameResource[];
 };
-type Page = "dashboard" | "projects" | "translation" | "resources" | "package" | "inspector" | "about";
+type Page = "dashboard" | "projects" | "translation" | "resources" | "psarc" | "package" | "inspector" | "about";
 const STORAGE_KEY = "xp-ps3-studio.projects.v1";
 const uid = () => crypto.randomUUID();
 const parseCsv = (input: string): string[][] => {
@@ -148,6 +149,7 @@ const nav: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "projects", label: "مشاريع الألعاب", icon: FolderKanban },
   { id: "translation", label: "استوديو الترجمة", icon: Languages },
   { id: "resources", label: "ملفات اللعبة", icon: Files },
+  { id: "psarc", label: "أرشيف PSARC", icon: Archive },
   { id: "package", label: "إنشاء PKG", icon: Package },
   { id: "inspector", label: "فاحص الملفات", icon: FileJson },
   { id: "about", label: "حول الاستوديو", icon: CircleHelp }
@@ -170,9 +172,18 @@ export default function App() {
   const [discEntries, setDiscEntries] = useState<DiscFileItem[]>([]);
   const [extractingPath, setExtractingPath] = useState("");
   const [packageBuilding, setPackageBuilding] = useState(false);
+  const [psarcFile, setPsarcFile] = useState<File | null>(null);
+  const [psarcPath, setPsarcPath] = useState("");
+  const [psarcEntries, setPsarcEntries] = useState<PsarcFileItem[]>([]);
+  const [psarcExtractingPath, setPsarcExtractingPath] = useState("");
+  const [psarcRebuilding, setPsarcRebuilding] = useState(false);
+  const [rebuiltPsarcFile, setRebuiltPsarcFile] = useState<File | null>(null);
+  const [rebuiltPsarcPath, setRebuiltPsarcPath] = useState("");
+  const [rebuiltPsarcProjectId, setRebuiltPsarcProjectId] = useState("");
   const [apiBase, setApiBase] = useState(() => safeGetItem("xp-ps3-studio.api-base") || "");
   const fileRef = useRef<HTMLInputElement>(null);
   const resourcesInputRef = useRef<HTMLInputElement>(null);
+  const psarcInputRef = useRef<HTMLInputElement>(null);
   const [sourceText, setSourceText] = useState("");
   const [translatedText, setTranslatedText] = useState("");
   const active = projects.find(p => p.id === activeId) || projects[0] || null;
