@@ -143,3 +143,93 @@ export async function extractPsarcFile(input:ArrayBuffer,path:string):Promise<Ui
   if(!entry)fail("المسار المطلوب غير موجود داخل PSARC.");
   return extractEntry(archive,entry);
 }
+
+async function deflateBlock(input:Uint8Array):Promise<Uint8Array>{
+  if(typeof CompressionStream==="undefined")fail("هذا المتصفح لا يدعم ضغط Zlib محلياً.");
+  const safeInput=input.slice();
+  const stream=new Blob([safeInput.buffer as ArrayBuffer]).stream().pipeThrough(new CompressionStream("deflate"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+function writeU40(view:DataView,offset:number,value:number){
+  if(!Number.isSafeInteger(value)||value<0||value>0xffffffffff)fail("قيمة PSARC تتجاوز حقل 40-bit.");
+  for(let i=4;i>=0;i--){view.setUint8(offset+i,value&255);value=Math.floor(value/256);}
+}
+function joinBytes(parts:Uint8Array[],total:number):Uint8Array{
+  const out=new Uint8Array(total);let offset=0;
+  for(const part of parts){out.set(part,offset);offset+=part.length;}
+  return out;
+}
+export async function rebuildPsarc(input:ArrayBuffer,replacements:Map<string,Uint8Array>):Promise<Uint8Array>{
+  const archive=await parse(input);
+  if(replacements.size<1||replacements.size>MAX_ENTRIES)fail("اختر ملفاً واحداً على الأقل لإعادة البناء.");
+  const known=new Set(archive.entries.map(e=>e.path));
+  for(const [path,content] of replacements){
+    safePath(path,archive.flags);
+    if(!known.has(path))fail("مسار الاستبدال غير موجود في الأرشيف الأصلي.");
+    if(!(content instanceof Uint8Array)||content.length>MAX_PSARC_ENTRY_BYTES)fail("ملف الاستبدال غير صالح أو يتجاوز 64 MiB.");
+  }
+  const files:Array<{path:string;content:Uint8Array}>=[];
+  let total=0;
+  for(const entry of archive.entries){
+    const content=replacements.get(entry.path) || await extractEntry(archive,entry);
+    total+=content.length;
+    if(total>128*1024*1024)fail("إجمالي ملفات إعادة البناء يتجاوز 128 MiB.");
+    files.push({path:entry.path,content});
+  }
+  const manifest=new TextEncoder().encode(files.map(f=>f.path).join("\n"));
+  const all=[{path:"",content:manifest},...files];
+  const encoded:Array<Uint8Array[]>=[];
+  const sizes:number[]=[];
+  const firstBlocks:number[]=[];
+  let blockIndex=0;
+  for(const file of all){
+    firstBlocks.push(blockIndex);
+    const blocks:Uint8Array[]=[];
+    for(let offset=0;offset<file.content.length;offset+=archive.blockSize){
+      const chunk=file.content.subarray(offset,Math.min(offset+archive.blockSize,file.content.length));
+      const compressed=await deflateBlock(chunk);
+      const stored=compressed.length<chunk.length?compressed:chunk.slice();
+      const sizeValue=stored.length===65536&&archive.blockSize===65536?0:stored.length;
+      if(sizeValue>65535)fail("كتلة مضغوطة لا تناسب حقل الحجم.");
+      sizes.push(sizeValue);blocks.push(stored);blockIndex++;
+    }
+    encoded.push(blocks);
+  }
+  const count=all.length;
+  const tocLength=32+count*30+sizes.length*2;
+  const offsets:number[]=[];let cursor=tocLength;
+  const dataBlocks:Uint8Array[]=[];
+  for(const blocks of encoded){
+    offsets.push(cursor);
+    for(const block of blocks){dataBlocks.push(block);cursor+=block.length;}
+  }
+  const output=new Uint8Array(cursor);
+  const view=new DataView(output.buffer);
+  output.set([0x50,0x53,0x41,0x52],0);
+  output.set(archive.bytes.subarray(4,8),4);
+  output.set([0x7a,0x6c,0x69,0x62],8);
+  view.setUint32(12,tocLength,false);view.setUint32(16,30,false);
+  view.setUint32(20,count,false);view.setUint32(24,archive.blockSize,false);view.setUint32(28,archive.flags,false);
+  let toc=32;
+  for(let i=0;i<count;i++){
+    const file=all[i];
+    if(i>0)output.set(md5(new TextEncoder().encode(file.path)),toc);
+    view.setUint32(toc+16,firstBlocks[i],false);
+    writeU40(view,toc+20,file.content.length);
+    writeU40(view,toc+25,offsets[i]);
+    toc+=30;
+  }
+  for(let i=0;i<sizes.length;i++)view.setUint16(32+count*30+i*2,sizes[i],false);
+  let dataOffset=tocLength;
+  for(const block of dataBlocks){output.set(block,dataOffset);dataOffset+=block.length;}
+  // Validate the generated archive and every file before returning it.
+  const checked=await parse(output.buffer);
+  if(checked.entries.length!==files.length)fail("فشل التحقق من عدد ملفات الأرشيف المعاد بناؤه.");
+  for(const file of files){
+    const entry=checked.entries.find(e=>e.path===file.path);
+    if(!entry)fail("فُقد ملف أثناء إعادة بناء PSARC.");
+    const actual=await extractEntry(checked,entry);
+    if(actual.length!==file.content.length||actual.some((v,i)=>v!==file.content[i]))fail("فشل التحقق من محتوى الملف بعد إعادة بناء PSARC.");
+  }
+  return output;
+}
