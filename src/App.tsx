@@ -106,7 +106,7 @@ export default function App() {
   const exportCsv = () => {
     if (!active) return;
     const rows = [["source", "translated", "note"], ...active.entries.map(e => [e.source, e.translated, e.note || ""])];
-    const csv = "\\uFEFF" + rows.map(row => row.map(csvQuote).join(",")).join("\\r\\n");
+    const csv = "\uFEFF" + rows.map(row => row.map(csvQuote).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a"); a.href = url; a.download = (active.titleId || "xp-project") + "-translation.csv"; a.click(); URL.revokeObjectURL(url);
   };
