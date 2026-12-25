@@ -58,6 +58,18 @@ def make_file_set_descriptor():
     return bytes(block)
 
 
+
+def make_root_file_entry():
+    block = bytearray(SECTOR_SIZE)
+    block[25] = 4  # Directory
+    struct.pack_into("<H", block, 30, 3)  # Embedded allocation descriptors
+    struct.pack_into("<Q", block, 56, 0)
+    struct.pack_into("<I", block, 168, 0)
+    struct.pack_into("<I", block, 172, 0)
+    set_tag(block, 261, 3, 160)
+    return bytes(block)
+
+
 class DiscImageInspectionTests(unittest.TestCase):
     def test_detects_iso_primary_volume_descriptor(self):
         image = bytearray(SECTOR_SIZE * 300)
@@ -93,6 +105,7 @@ class DiscImageInspectionTests(unittest.TestCase):
             sector = 300 + index
             image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
         image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
+        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry()
         result = inspect_disc_image(io.BytesIO(image))
         udf = result["udf"]
         self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
@@ -106,6 +119,11 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["file_set_descriptor"]["status"], "parsed")
         self.assertEqual(udf["file_set_descriptor"]["file_set_identifier"], "XP FILESET")
         self.assertEqual(udf["file_set_descriptor"]["root_directory_icb"]["location_block"], 3)
+        self.assertEqual(udf["root_directory_file_entry"]["status"], "parsed")
+        self.assertEqual(udf["root_directory_file_entry"]["kind"], "file-entry")
+        self.assertEqual(udf["root_directory_file_entry"]["file_type"], 4)
+        self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_type"], 3)
+        self.assertEqual(udf["root_directory_file_entry"]["embedded_data_length"], 0)
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
