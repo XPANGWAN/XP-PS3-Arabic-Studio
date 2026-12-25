@@ -367,6 +367,8 @@ export default function App() {
     const allResources = active.resources || [];
     const resources = allResources.filter(resource => isPkgResourcePath(resource.path));
     if (!resources.length) { setNotice("لا توجد ملفات مؤهلة. أضف ملفات داخل PS3_GAME/USRDIR أولاً."); return; }
+    const duplicatePaths = resources.filter((resource, index) => resources.findIndex(item => item.path === resource.path) !== index);
+    if (duplicatePaths.length) { setNotice("توجد مسارات ملفات مكررة. احذف النسخ المكررة قبل بناء الحزمة."); return; }
     setPackageBuilding(true);
     try {
       const form = new FormData();
