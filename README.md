@@ -17,7 +17,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - Browser-side restricted debug GameData patch-PKG builder for replacement files under a game’s `USRDIR` folder; no API service required.
 - Bounds-checked, read-only PARAM.SFO parser running locally in the browser (no API service or upload required).
 - Browser-side PSARC inspection, safe single-file extraction, and zlib rebuild with per-file round-trip validation; no API service required for these operations.
-- Browser-side ISO-9660 inspection supports both standard primary-volume names and Joliet UCS-2BE names, preferring the highest detected Joliet level, plus bounded single-file extraction; experimental UDF Type 1 remains read-only and the optional API remains a fallback for unsupported images.
+- Browser-side ISO-9660 inspection supports both standard primary-volume names and Joliet UCS-2BE names, preferring the highest detected Joliet level; validates both-endian volume fields and every listed file/directory extent against the declared image size, plus bounded single-file extraction; experimental UDF Type 1 remains read-only and the optional API remains a fallback for unsupported images.
 - Browser-side experimental UDF parser: tag checksum/CRC/location validation, Anchor/VDS, Type 1 partition mapping, FSD/root ICB, File Entry/FID parsing, bounded directory traversal, and extraction.
 - GitHub Actions checks for frontend, backend, and Pages deployment.
 
