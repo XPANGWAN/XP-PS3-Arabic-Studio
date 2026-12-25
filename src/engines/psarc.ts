@@ -10,7 +10,6 @@ type Entry = { path: string; digest: Uint8Array; firstBlock: number; size: numbe
 type Archive = { bytes: Uint8Array; compression: string; blockSize: number; flags: number; blockSizes: number[]; entries: Entry[] };
 
 const fail = (message: string): never => { throw new Error(message); };
-const u40 = (b: Uint8Array, p: number) => b[p] * 0x10000000000 + b[p+1] * 0x100000000 + b[p+2] * 0x1000000 + b[p+3] * 0x10000 + b[p+4] * 0x100 + b[p+5-1];
 const readU40 = (b: Uint8Array, p: number) => b[p] * 0x100000000 + b[p+1] * 0x1000000 + b[p+2] * 0x10000 + b[p+3] * 0x100 + b[p+4];
 const safePath = (path: string, flags: number) => {
   if (!path || path.length > 1024 || path.includes("\\") || /[\x00-\x1f]/.test(path)) fail("مسار PSARC غير صالح.");
