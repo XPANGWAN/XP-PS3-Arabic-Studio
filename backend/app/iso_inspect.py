@@ -471,7 +471,15 @@ def _read_root_directory_extents(
         if descriptor["extent_type"] != 0:
             warnings.append("A directory extent is not recorded; it was not read")
             continue
-        length = min(descriptor["length_bytes"], remaining)
+        available = descriptor["length_bytes"]
+        if descriptor.get("type") == "extended":
+            recorded = descriptor.get("recorded_length_bytes", 0)
+            information = descriptor.get("information_length_bytes", 0)
+            if recorded > available or information > recorded:
+                warnings.append("An extended directory extent has inconsistent recorded lengths")
+                continue
+            available = recorded
+        length = min(available, remaining)
         if length <= 0:
             continue
         map_index = descriptor["partition_reference"]
@@ -529,6 +537,9 @@ def _parse_file_identifier_descriptors(chunks: list[tuple[int, bytes]]) -> tuple
             descriptor_length = 16 + tag["descriptor_crc_length"]
             if descriptor_length < 38 or descriptor_length > block_remaining:
                 warnings.append("File Identifier Descriptor length is outside its logical block")
+                break
+            if len(sample) < descriptor_length:
+                warnings.append("File Identifier Descriptor is truncated at the end of the directory data")
                 break
             if not tag.get("descriptor_crc_valid"):
                 warnings.append("A File Identifier Descriptor failed CRC validation")

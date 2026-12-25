@@ -321,5 +321,14 @@ class DiscImageInspectionTests(unittest.TestCase):
             extract_disc_file(io.BytesIO(bytes(SECTOR_SIZE * 600)), "../outside.txt")
 
 
+    def test_rejects_truncated_file_identifier_descriptor(self):
+        descriptor = make_file_identifier_descriptor("TRUNCATED")
+        descriptor_length = 16 + struct.unpack_from("<H", descriptor, 10)[0]
+        truncated = descriptor[:descriptor_length - 1]
+        entries, warnings = _parse_file_identifier_descriptors([(4, truncated)])
+        self.assertEqual(entries, [])
+        self.assertTrue(any("truncated" in warning for warning in warnings))
+
+
 if __name__ == "__main__":
     unittest.main()
