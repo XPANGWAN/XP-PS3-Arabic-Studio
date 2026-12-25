@@ -1,8 +1,10 @@
-"""Bounded, read-only ISO-9660 and UDF metadata and directory inspection.
+"""Bounded ISO-9660/UDF inspection and limited read-only file extraction.
 
 The UDF reader follows the main VDS, resolves supported Type 1 partition maps,
-and lists directory entries under strict size, depth, and loop limits. It does
-not extract file contents, decrypt data, or rewrite an image.
+and lists directory entries under strict size, depth, and loop limits. Its
+separate extraction helper reads only selected regular files from embedded or
+recorded extents within strict file, partition, and image bounds. It does not
+decrypt data or rewrite an image.
 """
 from __future__ import annotations
 
