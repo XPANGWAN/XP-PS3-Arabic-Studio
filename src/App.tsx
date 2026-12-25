@@ -313,11 +313,11 @@ export default function App() {
       if (file.name.toLowerCase().endsWith(".srt")) {
         const normalized = raw.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
         const blocks = normalized.split(/\n[ \t]*\n+/).map(block => block.trim()).filter(Boolean);
-        imported = blocks.map((block): Entry | null => {
+        imported = blocks.map((block, blockIndex): Entry | null => {
           const lines = block.split("\n");
           const timeIndex = lines.findIndex(line => /^\s*\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}[,.]\d{3}(?:\s+.*)?$/.test(line));
           if (timeIndex < 0 || timeIndex === lines.length - 1) return null;
-          const index = timeIndex > 0 && /^\s*\d+\s*$/.test(lines[timeIndex - 1]) ? lines[timeIndex - 1].trim() : String(imported.length + 1);
+          const index = timeIndex > 0 && /^\s*\d+\s*$/.test(lines[timeIndex - 1]) ? lines[timeIndex - 1].trim() : String(blockIndex + 1);
           const source = lines.slice(timeIndex + 1).join("\n").trim();
           return source ? { id: uid(), source, translated: "", note: "", srt: { index, timecode: lines[timeIndex].trim() } } : null;
         }).filter((entry): entry is Entry => entry !== null);
