@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 
 MAX_FILES = 500
-MAX_FILE_BYTES = 32 * 1024 * 1024
+MAX_FILE_BYTES = 128 * 1024 * 1024
 MAX_TOTAL_BYTES = 128 * 1024 * 1024
 PKG_HEADER_SIZE = 0x80
 PKG_DATA_OFFSET = 0x140
@@ -89,7 +89,7 @@ def _prepare_entries(files: list[tuple[str, bytes]]) -> list[_Entry]:
         if not isinstance(content, bytes) or not content:
             raise PkgBuildError(f"Empty or invalid resource file: {normalized}")
         if len(content) > MAX_FILE_BYTES:
-            raise PkgBuildError(f"Resource exceeds the 32 MiB per-file limit: {normalized}")
+            raise PkgBuildError(f"Resource exceeds the 128 MiB per-file limit: {normalized}")
         total += len(content)
         if total > MAX_TOTAL_BYTES:
             raise PkgBuildError("Combined patch data exceeds the 128 MiB limit")

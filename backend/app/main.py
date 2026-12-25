@@ -265,7 +265,7 @@ async def build_translation_pkg_endpoint(
             upload.file.seek(0, 2)
             size = upload.file.tell()
             if size > MAX_FILE_BYTES:
-                raise HTTPException(status_code=413, detail="A patch file exceeds the 32 MiB per-file limit")
+                raise HTTPException(status_code=413, detail="A patch file exceeds the 128 MiB per-file limit")
             total_bytes += size
             if total_bytes > MAX_TOTAL_BYTES:
                 raise HTTPException(status_code=413, detail="Combined patch data exceeds the 128 MiB limit")
