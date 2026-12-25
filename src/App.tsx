@@ -485,19 +485,27 @@ export default function App() {
     if (!apiBase.trim()) { setNotice("أدخل عنوان محرك المعالجة من صفحة فاحص الملفات أولاً."); return; }
     if (!/^[A-Z0-9]{9}$/i.test(active.titleId)) { setNotice("أدخل Title ID صحيحاً من 9 أحرف أو أرقام في بيانات المشروع."); return; }
     const allResources = active.resources || [];
-    const resources = allResources.filter(resource => isPkgResourcePath(resource.path));
-    if (!resources.length) { setNotice("لا توجد ملفات مؤهلة. أضف ملفات داخل PS3_GAME/USRDIR أولاً."); return; }
-    const duplicatePaths = resources.filter((resource, index) => resources.findIndex(item => item.path === resource.path) !== index);
+    const readyPsarc = rebuiltPsarcFile && rebuiltPsarcProjectId === active.id && isPkgResourcePath(rebuiltPsarcPath)
+      ? { path: rebuiltPsarcPath, file: rebuiltPsarcFile } : null;
+    const resources = allResources.filter(resource => isPkgResourcePath(resource.path) && resource.path !== readyPsarc?.path);
+    const packageItems: { path: string; resource?: GameResource; file?: File }[] = resources.map(resource => ({ path: resource.path, resource }));
+    if (readyPsarc) packageItems.push({ path: readyPsarc.path, file: readyPsarc.file });
+    if (!packageItems.length) { setNotice("لا توجد ملفات مؤهلة. أضف ملفات داخل PS3_GAME/USRDIR أو أعد بناء PSARC أولاً."); return; }
+    const duplicatePaths = packageItems.filter((item, index) => packageItems.findIndex(other => other.path === item.path) !== index);
     if (duplicatePaths.length) { setNotice("توجد مسارات ملفات مكررة. احذف النسخ المكررة قبل بناء الحزمة."); return; }
     setPackageBuilding(true);
     try {
       const form = new FormData();
       form.append("title_id", active.titleId);
-      for (const resource of resources) {
-        const encoded = encodeTextBytes(resource);
-        const blob = new Blob([encoded.buffer as ArrayBuffer], { type: "application/octet-stream" });
-        form.append("paths", resource.path);
-        form.append("files", blob, resource.path.split("/").pop() || "resource.dat");
+      for (const item of packageItems) {
+        let upload: Blob;
+        if (item.file) upload = item.file;
+        else {
+          const encoded = encodeResourceBytes(item.resource as GameResource);
+          upload = new Blob([encoded.buffer as ArrayBuffer], { type: "application/octet-stream" });
+        }
+        form.append("paths", item.path);
+        form.append("files", upload, item.path.split("/").pop() || "resource.dat");
       }
       const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/v1/build-translation-pkg", { method: "POST", body: form });
       if (!response.ok) {
@@ -516,7 +524,7 @@ export default function App() {
       anchor.download = active.titleId.toUpperCase() + "-ARABIC-PATCH.pkg";
       anchor.click();
       URL.revokeObjectURL(url);
-      setNotice("تم إنشاء حزمة التحديث التجريبية وتنزيلها. " + (allResources.length > resources.length ? "تم استبعاد " + (allResources.length - resources.length) + " ملفات خارج USRDIR. " : "") + "اختبرها على نسخة احتياطية متوافقة قبل التثبيت.");
+      setNotice("تم إنشاء حزمة التحديث التجريبية وتنزيلها. " + (allResources.some(resource => !isPkgResourcePath(resource.path)) ? "تم تجاهل ملفات التحرير الداخلية خارج USRDIR. " : "") + "اختبرها على نسخة احتياطية متوافقة قبل التثبيت.");
     } catch (error) {
       setNotice("تعذر إنشاء PKG: " + (error instanceof Error ? error.message : "خطأ غير معروف"));
     } finally {
