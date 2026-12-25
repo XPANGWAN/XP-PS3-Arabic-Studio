@@ -17,6 +17,7 @@ const safePath = (path: string, flags: number) => {
   const parts = check.split("/");
   if (check.startsWith("/") || parts.some(p => !p || p === "." || p === ".." || p.length > 255)) fail("مسار PSARC مطلق أو يحتوي على اجتياز للمجلدات.");
   return path;
+};
 
 // Small, dependency-free MD5 implementation for validating PSARC manifest names.
 function md5(input: Uint8Array): Uint8Array {
@@ -47,10 +48,13 @@ function md5(input: Uint8Array): Uint8Array {
   }
   const out=new Uint8Array(16),ov=new DataView(out.buffer);
   [a0,b0,c0,d0].forEach((v,i)=>ov.setUint32(i*4,v>>>0,true));
+  return out;
+}
 const equal=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 function range(bytes:Uint8Array,offset:number,length:number):Uint8Array{
   if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(length)||offset<0||length<0||offset+length>bytes.length)fail("بنية PSARC تشير إلى بيانات خارج الملف.");
   return bytes.subarray(offset,offset+length);
+}
 async function inflateBlock(block:Uint8Array,expected:number):Promise<Uint8Array>{
   if(typeof DecompressionStream==="undefined")fail("هذا المتصفح لا يدعم فك ضغط Zlib محلياً.");
   try{
@@ -60,6 +64,7 @@ async function inflateBlock(block:Uint8Array,expected:number):Promise<Uint8Array
     if(result.length!==expected)fail("حجم كتلة Zlib بعد فك الضغط غير متوقع.");
     return result;
   }catch(error){if(error instanceof Error&&error.message.includes("حجم كتلة"))throw error;return fail("كتلة Zlib تالفة أو غير مدعومة.");}
+}
 async function extractEntry(archive:Archive,entry:Entry,maxBytes=MAX_PSARC_ENTRY_BYTES):Promise<Uint8Array>{
   if(entry.size>maxBytes)fail("حجم الملف يتجاوز حد الاستخراج 64 MiB.");
   if(entry.firstBlock+entry.blocks>archive.blockSizes.length)fail("سجلات كتل الملف ناقصة.");
@@ -79,6 +84,7 @@ async function extractEntry(archive:Archive,entry:Entry,maxBytes=MAX_PSARC_ENTRY
   const output=new Uint8Array(total);let offset=0;
   for(const part of parts){output.set(part,offset);offset+=part.length;}
   return output;
+}
 async function parse(input:ArrayBuffer):Promise<Archive>{
   const bytes=new Uint8Array(input);
   if(bytes.length<32||bytes.length>MAX_PSARC_BYTES)fail("حجم أرشيف PSARC خارج النطاق المدعوم (300 MiB).");
@@ -127,23 +133,28 @@ async function parse(input:ArrayBuffer):Promise<Archive>{
     entries.push({...provisional[i],path});
   }
   archive.entries=entries;return archive;
+}
 export async function inspectPsarc(input:ArrayBuffer):Promise<{compression:string;block_size:number;flags:number;file_count:number;files:PsarcFile[]}>{
   const archive=await parse(input);
   return {compression:archive.compression==="zlib"?"zlib":"none",block_size:archive.blockSize,flags:archive.flags,file_count:archive.entries.length,files:archive.entries.map(e=>({path:e.path,size:e.size,blocks:e.blocks}))};
+}
 export async function extractPsarcFile(input:ArrayBuffer,path:string):Promise<Uint8Array>{
   const archive=await parse(input);safePath(path,archive.flags);
   const entry=archive.entries.find(e=>e.path===path);
   if(!entry)return fail("المسار المطلوب غير موجود داخل PSARC.");
   return extractEntry(archive,entry);
+}
 
 async function deflateBlock(input:Uint8Array):Promise<Uint8Array>{
   if(typeof CompressionStream==="undefined")fail("هذا المتصفح لا يدعم ضغط Zlib محلياً.");
   const safeInput=input.slice();
   const stream=new Blob([safeInput.buffer as ArrayBuffer]).stream().pipeThrough(new CompressionStream("deflate"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
+}
 function writeU40(view:DataView,offset:number,value:number){
   if(!Number.isSafeInteger(value)||value<0||value>0xffffffffff)fail("قيمة PSARC تتجاوز حقل 40-bit.");
   for(let i=4;i>=0;i--){view.setUint8(offset+i,value&255);value=Math.floor(value/256);}
+}
 export async function rebuildPsarc(input:ArrayBuffer,replacements:Map<string,Uint8Array>):Promise<Uint8Array>{
   const archive=await parse(input);
   if(replacements.size<1||replacements.size>MAX_ENTRIES)fail("اختر ملفاً واحداً على الأقل لإعادة البناء.");
@@ -217,3 +228,4 @@ export async function rebuildPsarc(input:ArrayBuffer,replacements:Map<string,Uin
     if(actual.length!==file.content.length||actual.some((v,i)=>v!==file.content[i]))fail("فشل التحقق من محتوى الملف بعد إعادة بناء PSARC.");
   }
   return output;
+}
