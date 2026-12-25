@@ -1,0 +1,135 @@
+import { useMemo, useRef, useState } from "react";
+import {
+  Activity, Archive, ArrowDownToLine, ArrowUpFromLine, BookOpen, Check,
+  ChevronLeft, CircleHelp, Code2, Disc3, FileJson, FileText, FolderKanban,
+  Gamepad2, HardDrive, Languages, LayoutDashboard, Menu, Plus, Search,
+  Settings2, ShieldCheck, Sparkles, Trash2, Upload, X
+} from "lucide-react";
+
+type Entry = { id: string; source: string; translated: string; note: string };
+type Project = {
+  id: string; name: string; titleId: string; region: string; version: string;
+  createdAt: string; entries: Entry[];
+};
+type Page = "dashboard" | "projects" | "translation" | "inspector" | "about";
+const STORAGE_KEY = "xp-ps3-studio.projects.v1";
+const uid = () => crypto.randomUUID();
+const loadProjects = (): Project[] => {
+  try { const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(value) ? value : []; }
+  catch { return []; }
+};
+const blankProject = (): Project => ({
+  id: uid(), name: "مشروع لعبة جديد", titleId: "", region: "غير محدد", version: "1.00",
+  createdAt: new Date().toISOString(), entries: []
+});
+const nav: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
+  { id: "projects", label: "مشاريع الألعاب", icon: FolderKanban },
+  { id: "translation", label: "استوديو الترجمة", icon: Languages },
+  { id: "inspector", label: "فاحص الملفات", icon: FileJson },
+  { id: "about", label: "حول الاستوديو", icon: CircleHelp }
+];
+
+export default function App() {
+  const [page, setPage] = useState<Page>("dashboard");
+  const [projects, setProjects] = useState<Project[]>(loadProjects);
+  const [activeId, setActiveId] = useState<string>(loadProjects()[0]?.id || "");
+  const [query, setQuery] = useState("");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [draftName, setDraftName] = useState("");
+  const [draftTitle, setDraftTitle] = useState("");
+  const [notice, setNotice] = useState("");
+  const [inspect, setInspect] = useState<{name:string; size:number; type:string; result:string} | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [sourceText, setSourceText] = useState("");
+  const [translatedText, setTranslatedText] = useState("");
+  const active = projects.find(p => p.id === activeId) || projects[0] || null;
+  const save = (next: Project[]) => {
+    setProjects(next);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  };
+  const updateActive = (patch: Partial<Project>) => {
+    if (!active) return;
+    save(projects.map(p => p.id === active.id ? { ...p, ...patch } : p));
+  };
+  const filtered = useMemo(() => projects.filter(p => (p.name + " " + p.titleId).toLowerCase().includes(query.toLowerCase())), [projects, query]);
+  const createProject = () => {
+    const p = { ...blankProject(), name: draftName.trim() || "مشروع لعبة جديد", titleId: draftTitle.trim().toUpperCase() };
+    save([p, ...projects]); setActiveId(p.id); setDraftName(""); setDraftTitle(""); setShowCreate(false); setPage("projects");
+  };
+  const addEntry = () => {
+    if (!active || !sourceText.trim()) return;
+    updateActive({ entries: [...active.entries, { id: uid(), source: sourceText, translated: translatedText, note: "" }] });
+    setSourceText(""); setTranslatedText("");
+  };
+  const updateEntry = (id: string, patch: Partial<Entry>) => {
+    if (!active) return;
+    updateActive({ entries: active.entries.map(e => e.id === id ? { ...e, ...patch } : e) });
+  };
+  const exportProject = () => {
+    if (!active) return;
+    const blob = new Blob([JSON.stringify(active, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob); const a = document.createElement("a");
+    a.href = url; a.download = (active.titleId || "xp-project") + "-translation.json"; a.click(); URL.revokeObjectURL(url);
+  };
+  const importProject = async (file: File) => {
+    try {
+      const data = JSON.parse(await file.text()) as Project;
+      if (!data || typeof data.name !== "string" || !Array.isArray(data.entries)) throw new Error("صيغة المشروع غير صحيحة");
+      const imported = { ...data, id: uid(), entries: data.entries.map(e => ({ ...e, id: uid() })) };
+      save([imported, ...projects]); setActiveId(imported.id); setNotice("تم استيراد المشروع بنجاح");
+    } catch { setNotice("تعذر استيراد الملف: تأكد أنه ملف مشروع JSON صالح"); }
+  };
+  const inspectFile = async (file: File) => {
+    const lower = file.name.toLowerCase();
+    let result = "تم استلام الملف. لا يجري تعديل الملف الأصلي.";
+    if (lower.endsWith(".json")) {
+      try { const data = JSON.parse(await file.text()); result = "JSON صالح — " + (Array.isArray(data) ? data.length + " عنصر" : Object.keys(data || {}).length + " مفتاح"); }
+      catch { result = "JSON غير صالح: يوجد خطأ في البنية."; }
+    } else if (lower.endsWith(".txt") || lower.endsWith(".csv") || lower.endsWith(".xml") || lower.endsWith(".srt")) {
+      const text = await file.text(); result = "تمت قراءة النص — " + text.length.toLocaleString() + " حرف، " + text.split(/\r?\n/).length.toLocaleString() + " سطر.";
+      if (lower.endsWith(".xml")) {
+        try { const doc = new DOMParser().parseFromString(text, "application/xml"); if (doc.querySelector("parsererror")) result = "XML غير صالح: تحقق من إغلاق الوسوم وبنية الملف."; else result += " بنية XML سليمة."; }
+        catch { result = "تعذر تحليل XML في هذا المتصفح."; }
+      }
+    } else if (lower.endsWith(".iso")) {
+      result = "تم التعرف على امتداد ISO. الفحص هنا مبدئي فقط؛ لا يتم استخراج UDF أو PS3_GAME في هذه النسخة.";
+    } else if (lower.endsWith(".sfo")) {
+      result = "ملف SFO: تم التعرف على الامتداد، لكن محلل PARAM.SFO المتكامل سيضاف بعد ربط محرك المعالجة واختباره.";
+    } else if (lower.endsWith(".psarc")) {
+      result = "أرشيف PSARC: تم التعرف على الامتداد فقط. لا يتم فك الأرشيف أو إعادة بنائه في هذه الواجهة.";
+    }
+    setInspect({ name: file.name, size: file.size, type: file.type || "غير معروف", result });
+  };
+  const pageTitle = nav.find(n => n.id === page)?.label || "لوحة التحكم";
+  return <div className="app-shell">
+    {mobileOpen && <button className="mobile-scrim" aria-label="إغلاق القائمة" onClick={() => setMobileOpen(false)} />}
+    <aside className={"sidebar " + (mobileOpen ? "sidebar-open" : "")}>
+      <div className="brand"><div className="brand-mark"><Gamepad2 size={22}/></div><div><strong>XP <span>STUDIO</span></strong><small>PS3 ARABIC WORKSPACE</small></div><button className="icon-btn close-nav" onClick={() => setMobileOpen(false)}><X size={18}/></button></div>
+      <div className="nav-caption">مساحة العمل</div>
+      <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={"nav-item " + (page === item.id ? "active" : "")} onClick={() => { setPage(item.id); setMobileOpen(false); }}><Icon size={18}/><span>{item.label}</span>{page === item.id && <ChevronLeft size={15} className="nav-arrow"/>}</button>; })}</nav>
+      <div className="sidebar-bottom"><div className="engine-status"><span className="status-dot"/><div><b>واجهة الاستوديو جاهزة</b><small>محرك المعالجة غير متصل</small></div></div><div className="sidebar-foot">XPANGWAN <span>•</span> BUILD 1.0</div></div>
+    </aside>
+    <main className="main-area">
+      <header className="topbar"><div className="topbar-start"><button className="icon-btn menu-btn" onClick={() => setMobileOpen(true)}><Menu size={20}/></button><div><div className="breadcrumb">XP STUDIO <span>/</span> {pageTitle}</div><h1>{pageTitle}</h1></div></div><div className="topbar-actions"><div className="local-pill"><span className="status-dot"/><span>حفظ محلي</span></div><button className="primary-btn compact" onClick={() => setShowCreate(true)}><Plus size={17}/> مشروع جديد</button></div></header>
+      <div className="content">
+        {notice && <div className="notice"><Check size={16}/>{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
+        {page === "dashboard" && <Dashboard projects={projects} onCreate={() => setShowCreate(true)} onOpen={(id) => { setActiveId(id); setPage("projects"); }}/>}
+        {page === "projects" && <section className="page-stack"><div className="section-heading"><div><h2>مشاريعك</h2><p>كل لعبة لها مساحة مستقلة وملف ترجمة خاص بها.</p></div><button className="primary-btn" onClick={() => setShowCreate(true)}><Plus size={17}/> إنشاء مشروع</button></div><div className="toolbar"><div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="ابحث باسم اللعبة أو Title ID..."/></div><label className="secondary-btn file-button"><ArrowUpFromLine size={16}/> استيراد مشروع<input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importProject(e.target.files[0])}/></label></div>
+          {filtered.length ? <div className="project-grid">{filtered.map(p => <article className={"project-card " + (active?.id === p.id ? "selected" : "")} key={p.id}><div className="project-card-top"><div className="project-icon"><Gamepad2 size={22}/></div><span className="tag">PS3</span></div><h3>{p.name}</h3><p className="muted">{p.titleId || "لم يحدد Title ID"}</p><div className="project-meta"><span><Languages size={14}/>{p.entries.length} نص</span><span><Activity size={14}/>{p.region}</span></div><div className="card-actions"><button className="secondary-btn" onClick={() => { setActiveId(p.id); setPage("translation"); }}>فتح المشروع</button><button className="icon-btn danger" title="حذف المشروع" onClick={() => { if (confirm("حذف هذا المشروع من التخزين المحلي؟")) { const next = projects.filter(x => x.id !== p.id); save(next); if (activeId === p.id) setActiveId(next[0]?.id || ""); } }}><Trash2 size={16}/></button></div></article>)}</div> : <Empty title="لا توجد مشاريع مطابقة" text="أنشئ مشروعاً جديداً أو غيّر عبارة البحث."/>}</section>}
+        {page === "translation" && <section className="page-stack"><div className="section-heading"><div><h2>استوديو الترجمة</h2><p>أضف النص الأصلي والترجمة العربية وراجعها داخل مشروعك.</p></div>{active && <button className="secondary-btn" onClick={exportProject}><ArrowDownToLine size={16}/> تصدير JSON</button>}</div>{!active ? <Empty title="ابدأ بمشروع لعبة" text="أنشئ مشروعاً أولاً حتى تحفظ الترجمات داخله." action={() => setShowCreate(true)}/> : <><div className="active-project-strip"><div className="project-icon small"><Gamepad2 size={18}/></div><div><b>{active.name}</b><small>{active.titleId || "بدون Title ID"}</small></div><span className="tag">مساحة نشطة</span></div><div className="translation-add panel"><div className="panel-title"><div><h3>إضافة مقطع ترجمة</h3><p>تُحفظ البيانات تلقائياً في هذا المتصفح.</p></div><Sparkles size={19}/></div><div className="translation-columns"><label>النص الأصلي<textarea dir="auto" value={sourceText} onChange={e => setSourceText(e.target.value)} placeholder="أدخل النص الأصلي هنا..."/></label><label>الترجمة العربية<textarea dir="rtl" value={translatedText} onChange={e => setTranslatedText(e.target.value)} placeholder="اكتب الترجمة العربية هنا..."/></label></div><div className="panel-footer"><span className="muted">تأكد من مراجعة المتغيرات والأكواد داخل النص.</span><button className="primary-btn" disabled={!sourceText.trim()} onClick={addEntry}><Plus size={16}/> إضافة إلى المشروع</button></div></div><div className="section-heading compact-heading"><div><h2>قائمة النصوص <span className="count">{active.entries.length}</span></h2><p>عدّل الترجمة مباشرة؛ يتم الحفظ بعد كل تغيير.</p></div></div>{active.entries.length ? <div className="entry-list">{active.entries.map((entry,i) => <article className="entry-card" key={entry.id}><div className="entry-number">{String(i+1).padStart(2,"0")}</div><div className="entry-content"><div className="entry-pair"><div><small>ORIGINAL</small><p dir="auto">{entry.source}</p></div><div><small>ARABIC</small><textarea dir="rtl" value={entry.translated} onChange={e => updateEntry(entry.id,{translated:e.target.value})} placeholder="الترجمة..."/></div></div></div><button className="icon-btn danger" onClick={() => updateActive({entries: active.entries.filter(e => e.id !== entry.id)})} title="حذف المقطع"><Trash2 size={16}/></button></article>)}</div> : <Empty title="لا توجد نصوص بعد" text="ابدأ بإضافة أول مقطع من النموذج أعلاه."/>}</>}</section>}
+        {page === "inspector" && <section className="page-stack"><div className="section-heading"><div><h2>فاحص الملفات</h2><p>فحص أولي محلي لبعض صيغ النصوص والملفات.</p></div><span className="tag warning-tag">قراءة فقط</span></div><div className="dropzone" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) void inspectFile(f); }}><input ref={fileRef} type="file" hidden onChange={e => e.target.files?.[0] && void inspectFile(e.target.files[0])}/><div className="drop-icon"><Upload size={24}/></div><h3>اختر ملفاً للفحص</h3><p>اسحب الملف إلى هنا أو اختره من جهازك.</p><button className="primary-btn" onClick={() => fileRef.current?.click()}><HardDrive size={16}/> اختيار ملف</button><small>TXT · CSV · JSON · XML · SRT · ISO · SFO · PSARC</small></div>{inspect && <div className="panel inspection-result"><div className="result-head"><div className="project-icon small"><FileText size={18}/></div><div><b>{inspect.name}</b><small>{(inspect.size/1024/1024).toFixed(2)} MB · {inspect.type}</small></div><span className="tag">اكتمل الفحص الأولي</span></div><p>{inspect.result}</p></div>}<div className="callout"><ShieldCheck size={19}/><p><b>حماية الملفات الأصلية</b><br/>الفحص لا يرفع الملف إلى خادم. لا يتم تعديل ملفك الأصلي. فحص ISO وSFO وPSARC هنا لا يتجاوز التعرف الأولي على الصيغة.</p></div></section>}
+        {page === "about" && <section className="page-stack"><div className="about-hero"><div className="brand-mark large"><Gamepad2 size={30}/></div><span className="eyebrow">LOCALIZATION WORKSPACE</span><h2>XP PS3 Arabic Studio</h2><p>مساحة عمل لبناء مشاريع تعريب ألعاب PlayStation 3، مع فصل أدوات إدارة الترجمة عن محركات تحليل الملفات.</p><span className="tag">إعادة بناء — الإصدار التأسيسي 1.0</span></div><div className="feature-grid"><Feature icon={<FolderKanban/>} title="مشاريع مستقلة" text="حفظ بيانات كل لعبة وترجماتها بشكل منفصل على جهازك."/><Feature icon={<Languages/>} title="محرر ترجمة" text="إدارة النص الأصلي والترجمة العربية وتصدير بيانات المشروع."/><Feature icon={<FileJson/>} title="فحص نصوص" text="قراءة أولية والتحقق من بنية JSON وXML والنصوص."/><Feature icon={<ShieldCheck/>} title="شفافية الدعم" text="نوضح بوضوح ما هو متاح وما يحتاج إلى محرك واختبارات إضافية." /></div><div className="callout"><BookOpen size={19}/><p>هذه النسخة هي أساس الواجهة وإدارة الترجمة. استخراج ISO وقراءة UDF وإعادة بناء PSARC أو PKG ليست ميزات مكتملة هنا، وستضاف فقط بعد تنفيذ واختبار محركاتها.</p></div></section>}
+      </div>
+    </main>
+    {showCreate && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setShowCreate(false)}><div className="modal"><div className="modal-head"><div><h2>إنشاء مشروع لعبة</h2><p>أدخل البيانات الأساسية، ويمكنك تعديلها لاحقاً.</p></div><button className="icon-btn" onClick={() => setShowCreate(false)}><X size={19}/></button></div><label>اسم اللعبة<input autoFocus value={draftName} onChange={e => setDraftName(e.target.value)} placeholder="مثال: Uncharted 2"/></label><label>Title ID <input dir="ltr" value={draftTitle} onChange={e => setDraftTitle(e.target.value)} placeholder="مثال: BCES00509"/></label><div className="modal-actions"><button className="secondary-btn" onClick={() => setShowCreate(false)}>إلغاء</button><button className="primary-btn" onClick={createProject}><Plus size={16}/> إنشاء المشروع</button></div></div></div>}
+  </div>;
+}
+function Dashboard({projects,onCreate,onOpen}:{projects:Project[];onCreate:()=>void;onOpen:(id:string)=>void}) {
+  const total=projects.reduce((n,p)=>n+p.entries.length,0);
+  return <div className="page-stack"><section className="welcome-panel"><div><span className="eyebrow">WELCOME BACK</span><h2>مساحة عملك للتعريب،<br/><em>تبدأ من هنا.</em></h2><p>أنشئ مشروعاً لكل لعبة، ونظّم النصوص والترجمات في مكان واحد.</p><button className="primary-btn" onClick={onCreate}><Plus size={17}/> إنشاء مشروع جديد</button></div><div className="welcome-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="console-art"><Gamepad2 size={76} strokeWidth={1.15}/></div><span className="art-chip">PS3 / AR</span></div></section><div className="stats-grid"><Stat icon={<FolderKanban/>} label="المشاريع" value={projects.length}/><Stat icon={<Languages/>} label="مقاطع الترجمة" value={total}/><Stat icon={<HardDrive/>} label="حفظ البيانات" value="محلي"/><Stat icon={<Activity/>} label="حالة المحرك" value="غير متصل" muted/></div><div className="section-heading"><div><h2>المشاريع الأخيرة</h2><p>تابع آخر مساحات العمل التي أنشأتها.</p></div><button className="text-btn" onClick={() => onCreate()}>مشروع جديد <ChevronLeft size={16}/></button></div>{projects.length ? <div className="project-grid">{projects.slice(0,3).map(p=><article className="project-card" key={p.id}><div className="project-card-top"><div className="project-icon"><Gamepad2 size={22}/></div><span className="tag">PS3</span></div><h3>{p.name}</h3><p className="muted">{p.titleId || "لم يحدد Title ID"}</p><div className="project-meta"><span><Languages size={14}/>{p.entries.length} نص</span><span><Activity size={14}/>{p.region}</span></div><button className="secondary-btn full" onClick={()=>onOpen(p.id)}>فتح المشروع</button></article>)}</div> : <Empty title="مساحة العمل فارغة حالياً" text="أنشئ أول مشروع لعبة لبدء تنظيم ملفات الترجمة." action={onCreate}/>}</div>;
+}
+function Stat({icon,label,value,muted=false}:{icon:React.ReactNode;label:string;value:string|number;muted?:boolean}) { return <div className="stat-card"><div className="stat-icon">{icon}</div><div><small>{label}</small><strong className={muted?"muted-value":""}>{value}</strong></div></div>; }
+function Feature({icon,title,text}:{icon:React.ReactNode;title:string;text:string}) { return <div className="feature-card"><div className="feature-icon">{icon}</div><div><b>{title}</b><p>{text}</p></div></div>; }
+function Empty({title,text,action}:{title:string;text:string;action?:()=>void}) { return <div className="empty-state"><div className="empty-icon"><Archive size={22}/></div><h3>{title}</h3><p>{text}</p>{action&&<button className="secondary-btn" onClick={action}><Plus size={16}/> إنشاء مشروع</button>}</div>; }
