@@ -121,7 +121,7 @@ async function parse(input:ArrayBuffer):Promise<Archive>{
   for(let i=1;i<intervals.length;i++)if(intervals[i][0]<intervals[i-1][1])fail("نطاقات بيانات ملفات PSARC متداخلة.");
   const archive:Archive={bytes,compression,blockSize,flags,blockSizes,entries:provisional};
   const manifest=await extractEntry(archive,provisional[0],MAX_MANIFEST_BYTES);
-  let names:string[];
+  let names:string[] = [];
   try{names=new TextDecoder("utf-8",{fatal:true}).decode(manifest).split(/\r?\n/);}
   catch{return fail("قائمة أسماء PSARC ليست UTF-8 صالحاً.");}
   if(names.length!==count-1||names.some(n=>!n))fail("عدد مسارات قائمة PSARC لا يطابق جدول الملفات.");
@@ -141,7 +141,7 @@ export async function inspectPsarc(input:ArrayBuffer):Promise<{compression:strin
 export async function extractPsarcFile(input:ArrayBuffer,path:string):Promise<Uint8Array>{
   const archive=await parse(input);safePath(path,archive.flags);
   const entry=archive.entries.find(e=>e.path===path);
-  if(!entry)fail("المسار المطلوب غير موجود داخل PSARC.");
+  if(!entry)return fail("المسار المطلوب غير موجود داخل PSARC.");
   return extractEntry(archive,entry);
 }
 
