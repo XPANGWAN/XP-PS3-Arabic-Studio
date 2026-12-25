@@ -69,6 +69,7 @@ def _normalise_patch_path(value: str) -> str:
         raise PkgBuildError("A package path contains an invalid path component")
     if len(parts) < 2 or parts[0].casefold() != "usrdir":
         raise PkgBuildError("Translation patch files must be located under PS3_GAME/USRDIR")
+    parts[0] = "USRDIR"
     filename = parts[-1].casefold()
     if filename == "eboot.bin" or filename.endswith((".self", ".sprx", ".edat", ".rap", ".rif", ".pkg", ".iso", ".elf", ".dll", ".so")):
         raise PkgBuildError("Executable, license, and package files are not accepted in a translation patch")
