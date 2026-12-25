@@ -7,7 +7,6 @@ async function readRange(file:File,offset:number,length:number):Promise<Uint8Arr
  return new Uint8Array(await file.slice(offset,offset+length).arrayBuffer());
 }
 const le16=(b:Uint8Array,p:number)=>b[p]|b[p+1]<<8;
-const be16=(b:Uint8Array,p:number)=>b[p]<<8|b[p+1];
 const le32=(b:Uint8Array,p:number)=>(b[p]|b[p+1]<<8|b[p+2]<<16|b[p+3]<<24)>>>0;
 const be32=(b:Uint8Array,p:number)=>(b[p]*0x1000000+b[p+1]*0x10000+b[p+2]*0x100+b[p+3])>>>0;
 function parseRecord(b:Uint8Array,p:number,end:number):IsoFileItem|null{
