@@ -22,7 +22,7 @@ function parseRecord(b:Uint8Array,p:number,end:number,joliet=false):IsoFileItem|
  if(!name||name==="."||name===".."||name.includes("/")||name.includes("\\")||/[\x00-\x1f]/.test(name))bad("اسم ملف ISO غير آمن.");
  return {path:name,size,extent,isDirectory:(flags&2)!==0,multiExtent:(flags&0x80)!==0};
 }
-async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,volumeSectors:number,joliet:boolean,seen:Set<string>,count:{n:number;bytes:number},out:IsoFileItem[]):Promise<void>{
+async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,volumeSectors:number,joliet:boolean,seen:Set<string>,paths:Set<string>,count:{n:number;bytes:number},out:IsoFileItem[]):Promise<void>{
  if(depth>MAX_DEPTH)bad("تجاوز عمق مجلدات ISO الحد الآمن.");
  if(dir.multiExtent||dir.size>MAX_DIR)bad("المجلد متعدد الامتدادات أو يتجاوز 4 MiB.");
  if(dir.extent+Math.ceil(dir.size/SECTOR)>volumeSectors)bad("امتداد مجلد ISO يتجاوز حجم الصورة المعلن.");
@@ -32,7 +32,7 @@ async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,volumeS
  while(p<bytes.length){const n=bytes[p];if(!n){p+=SECTOR-p%SECTOR;continue;}
   const item=parseRecord(bytes,p,bytes.length,joliet);if(item){const path=prefix?prefix+"/"+item.path:item.path;if(path.length>1024)bad("مسار ملف ISO طويل جداً.");
    count.n++;if(count.n>MAX_ENTRIES)bad("عدد ملفات ISO يتجاوز 10000 عنصر.");
-   const entry={...item,path};out.push(entry);if(entry.isDirectory)await walk(file,entry,path,depth+1,volumeSectors,joliet,seen,count,out);
+   if(paths.has(path))bad("توجد أسماء ملفات متكررة بعد إزالة رقم إصدار ISO؛ أُوقف الفحص لتجنب استخراج ملف خاطئ.");paths.add(path);const entry={...item,path};out.push(entry);if(entry.isDirectory)await walk(file,entry,path,depth+1,volumeSectors,joliet,seen,paths,count,out);
   }p+=n;
  }seen.delete(key);
 }
@@ -51,7 +51,7 @@ async function rootOf(file:File){
   if(!sectors||sectors>total)bad("حجم ISO المعلن يتجاوز حجم الملف.");
   const isJoliet=b[0]===2;
   const escape=String.fromCharCode(...b.subarray(88,91));
-  const level=escape==="%/@ "?1:escape==="%/@"?1:escape==="%/C"?2:escape==="%/E"?3:0;
+  const level=escape==="%/@"?1:escape==="%/C"?2:escape==="%/E"?3:0;
   if(isJoliet&&!level)continue;
   const root=parseRecord(b,156,190,isJoliet);
   if(!root||!root.isDirectory)return bad("سجل مجلد ISO الرئيسي غير صالح.");
@@ -69,7 +69,7 @@ async function rootOf(file:File){
 }
 export async function inspectIso9660(file:File):Promise<{volume_identifier:string;volume_sectors:number;files:IsoFileItem[]}>{
  const {root,volumeId,sectors,joliet}=await rootOf(file),files:IsoFileItem[]=[];
- await walk(file,root,"",0,sectors,joliet,new Set(),{n:0,bytes:0},files);
+ await walk(file,root,"",0,sectors,joliet,new Set(),new Set(),{n:0,bytes:0},files);
  return {volume_identifier:volumeId,volume_sectors:sectors,files};
 }
 export async function extractIso9660File(file:File,path:string):Promise<Uint8Array>{
