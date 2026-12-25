@@ -153,7 +153,7 @@ export default function App() {
         try {
           const form = new FormData();
           form.append("file", file, file.name);
-          const response = await fetch(apiBase.replace(/\\/+$/, "") + "/api/v1/inspect-disc-image", {
+          const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/v1/inspect-disc-image", {
             method: "POST", body: form
           });
           const payload = await response.json();
@@ -166,8 +166,8 @@ export default function App() {
             "UDF: " + (payload.udf?.detected ? "مكتشف" : "غير مكتشف"),
             "مدخلات المجلد الرئيسي: " + directory.length.toLocaleString(),
             "لم يتم استخراج أي ملف أو تعديل الصورة."
-          ].join("\\n");
-          result = summary + "\\n\\n" + JSON.stringify({
+          ].join("\n");
+          result = summary + "\n\n" + JSON.stringify({
             iso9660: payload.iso9660,
             udf: {
               detected: payload.udf?.detected,
