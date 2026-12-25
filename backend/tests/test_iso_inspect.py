@@ -187,7 +187,7 @@ class DiscImageInspectionTests(unittest.TestCase):
         descriptor[38] ^= 1
         entries, warnings = _parse_file_identifier_descriptors([(4, bytes(descriptor))])
         self.assertEqual(entries, [])
-        self.assertTrue(any("CRC validation failed" in warning for warning in warnings))
+        self.assertTrue(any("failed CRC validation" in warning for warning in warnings))
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
