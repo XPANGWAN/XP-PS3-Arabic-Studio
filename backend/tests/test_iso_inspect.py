@@ -18,7 +18,7 @@ def set_tag(block, tag_id, location, body_length=0):
 
 def make_udf_anchor():
     block = bytearray(SECTOR_SIZE)
-    struct.pack_into("<IIII", block, 16, 3 * SECTOR_SIZE, 300, 0, 0)
+    struct.pack_into("<IIII", block, 16, 4 * SECTOR_SIZE, 300, 0, 0)
     set_tag(block, 2, 256, 16)
     return bytes(block)
 
