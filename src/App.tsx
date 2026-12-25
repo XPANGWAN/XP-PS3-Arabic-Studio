@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";\nimport type { ReactNode } from "react";
 import {
   Activity, Archive, ArrowDownToLine, ArrowUpFromLine, BookOpen, Check,
   ChevronLeft, CircleHelp, Code2, Disc3, FileJson, FileText, FolderKanban,
   Gamepad2, HardDrive, Languages, LayoutDashboard, Menu, Plus, Search,
-  Settings2, ShieldCheck, Sparkles, Trash2, Upload, X
+  ShieldCheck, Sparkles, Trash2, Upload, X
 } from "lucide-react";
 
 type Entry = { id: string; source: string; translated: string; note: string };
@@ -130,6 +130,6 @@ function Dashboard({projects,onCreate,onOpen}:{projects:Project[];onCreate:()=>v
   const total=projects.reduce((n,p)=>n+p.entries.length,0);
   return <div className="page-stack"><section className="welcome-panel"><div><span className="eyebrow">WELCOME BACK</span><h2>مساحة عملك للتعريب،<br/><em>تبدأ من هنا.</em></h2><p>أنشئ مشروعاً لكل لعبة، ونظّم النصوص والترجمات في مكان واحد.</p><button className="primary-btn" onClick={onCreate}><Plus size={17}/> إنشاء مشروع جديد</button></div><div className="welcome-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="console-art"><Gamepad2 size={76} strokeWidth={1.15}/></div><span className="art-chip">PS3 / AR</span></div></section><div className="stats-grid"><Stat icon={<FolderKanban/>} label="المشاريع" value={projects.length}/><Stat icon={<Languages/>} label="مقاطع الترجمة" value={total}/><Stat icon={<HardDrive/>} label="حفظ البيانات" value="محلي"/><Stat icon={<Activity/>} label="حالة المحرك" value="غير متصل" muted/></div><div className="section-heading"><div><h2>المشاريع الأخيرة</h2><p>تابع آخر مساحات العمل التي أنشأتها.</p></div><button className="text-btn" onClick={() => onCreate()}>مشروع جديد <ChevronLeft size={16}/></button></div>{projects.length ? <div className="project-grid">{projects.slice(0,3).map(p=><article className="project-card" key={p.id}><div className="project-card-top"><div className="project-icon"><Gamepad2 size={22}/></div><span className="tag">PS3</span></div><h3>{p.name}</h3><p className="muted">{p.titleId || "لم يحدد Title ID"}</p><div className="project-meta"><span><Languages size={14}/>{p.entries.length} نص</span><span><Activity size={14}/>{p.region}</span></div><button className="secondary-btn full" onClick={()=>onOpen(p.id)}>فتح المشروع</button></article>)}</div> : <Empty title="مساحة العمل فارغة حالياً" text="أنشئ أول مشروع لعبة لبدء تنظيم ملفات الترجمة." action={onCreate}/>}</div>;
 }
-function Stat({icon,label,value,muted=false}:{icon:React.ReactNode;label:string;value:string|number;muted?:boolean}) { return <div className="stat-card"><div className="stat-icon">{icon}</div><div><small>{label}</small><strong className={muted?"muted-value":""}>{value}</strong></div></div>; }
-function Feature({icon,title,text}:{icon:React.ReactNode;title:string;text:string}) { return <div className="feature-card"><div className="feature-icon">{icon}</div><div><b>{title}</b><p>{text}</p></div></div>; }
+function Stat({icon,label,value,muted=false}:{icon:ReactNode;label:string;value:string|number;muted?:boolean}) { return <div className="stat-card"><div className="stat-icon">{icon}</div><div><small>{label}</small><strong className={muted?"muted-value":""}>{value}</strong></div></div>; }
+function Feature({icon,title,text}:{icon:ReactNode;title:string;text:string}) { return <div className="feature-card"><div className="feature-icon">{icon}</div><div><b>{title}</b><p>{text}</p></div></div>; }
 function Empty({title,text,action}:{title:string;text:string;action?:()=>void}) { return <div className="empty-state"><div className="empty-icon"><Archive size={22}/></div><h3>{title}</h3><p>{text}</p>{action&&<button className="secondary-btn" onClick={action}><Plus size={16}/> إنشاء مشروع</button>}</div>; }
