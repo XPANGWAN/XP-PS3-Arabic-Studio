@@ -36,3 +36,9 @@
 .import-preview-row p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .import-preview-row small { color: var(--muted); white-space: nowrap; }
 @media (max-width: 560px) { .import-preview-row { grid-template-columns: 22px minmax(0,1fr); } .import-preview-row small { grid-column: 2; } .import-preview .panel-footer { align-items: stretch; flex-wrap: wrap; } .import-preview .panel-footer button { flex: 1; } }
+
+.translation-progress { border:1px solid var(--line); background:var(--panel); border-radius:12px; padding:13px 15px; }
+.translation-progress-label { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:11px; margin-bottom:9px; }
+.translation-progress-label b { color:var(--silver); font:600 12px Inter,sans-serif; }
+.translation-progress-track { height:7px; background:#ffffff12; border-radius:20px; overflow:hidden; }
+.translation-progress-track span { display:block; height:100%; border-radius:20px; background:linear-gradient(90deg,#858d9b,#d9dce4); transition:width .2s ease; }
