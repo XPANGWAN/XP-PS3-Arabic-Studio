@@ -8,6 +8,7 @@ async function readRange(file:File,offset:number,length:number):Promise<Uint8Arr
 }
 const le16=(b:Uint8Array,p:number)=>b[p]|b[p+1]<<8;
 const le32=(b:Uint8Array,p:number)=>(b[p]|b[p+1]<<8|b[p+2]<<16|b[p+3]<<24)>>>0;
+const be16=(b:Uint8Array,p:number)=>(b[p]<<8)|b[p+1];
 const be32=(b:Uint8Array,p:number)=>(b[p]*0x1000000+b[p+1]*0x10000+b[p+2]*0x100+b[p+3])>>>0;
 function parseRecord(b:Uint8Array,p:number,end:number,joliet=false,rootRecord=false):IsoFileItem|null{
  const n=b[p];if(!n)return null;if(n<34||p+n>end)bad("سجل دليل ISO-9660 مقطوع.");
@@ -31,7 +32,7 @@ async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,volumeS
  const key=dir.extent+":"+dir.size;if(seen.has(key))bad("تم اكتشاف حلقة في شجرة مجلدات ISO.");seen.add(key);
  const bytes=await readRange(file,dir.extent*SECTOR,dir.size);let p=0;
  while(p<bytes.length){const n=bytes[p];if(!n){p+=SECTOR-p%SECTOR;continue;}
-  const item=parseRecord(bytes,p,bytes.length,joliet);if(item){const path=prefix?prefix+"/"+item.path:item.path;if(path.length>1024)bad("مسار ملف ISO طويل جداً.");
+  const item=parseRecord(bytes,p,bytes.length,joliet);if(item){if(item.extent+Math.ceil(item.size/SECTOR)>volumeSectors)bad("امتداد عنصر ISO يتجاوز حجم الصورة المعلن.");const path=prefix?prefix+"/"+item.path:item.path;if(path.length>1024)bad("مسار ملف ISO طويل جداً.");
    count.n++;if(count.n>MAX_ENTRIES)bad("عدد ملفات ISO يتجاوز 10000 عنصر.");
    if(paths.has(path))bad("توجد أسماء ملفات متكررة بعد إزالة رقم إصدار ISO؛ أُوقف الفحص لتجنب استخراج ملف خاطئ.");paths.add(path);const entry={...item,path};out.push(entry);if(entry.isDirectory)await walk(file,entry,path,depth+1,volumeSectors,joliet,seen,paths,count,out);
   }p+=n;
@@ -48,6 +49,7 @@ async function rootOf(file:File){
   if(b[0]===255)break;
   if(b[0]!==1&&b[0]!==2)continue;
   const block=le16(b,128),sectors=le32(b,80);
+  if(block!==be16(b,130)||sectors!==be32(b,84))bad("نسختا Little/Big Endian في واصف حجم ISO غير متطابقتين.");
   if(block!==SECTOR)bad("يدعم محرك ISO-9660 كتل 2048 بايت فقط.");
   if(!sectors||sectors>total)bad("حجم ISO المعلن يتجاوز حجم الملف.");
   const isJoliet=b[0]===2;
