@@ -1,8 +1,8 @@
-"""Read-only discovery of ISO-9660 and UDF volume descriptors.
+"""Bounded, read-only ISO-9660 and UDF metadata and directory inspection.
 
-The UDF reader follows only the bounded main Volume Descriptor Sequence (VDS)
-referenced by an Anchor Volume Descriptor Pointer. It reports metadata and
-partition geometry; it does not mount, traverse, extract, decrypt, or rewrite.
+The UDF reader follows the main VDS, resolves supported Type 1 partition maps,
+and lists directory entries under strict size, depth, and loop limits. It does
+not extract file contents, decrypt data, or rewrite an image.
 """
 from __future__ import annotations
 
@@ -427,7 +427,6 @@ def _inspect_root_file_entry(
         result["allocation_descriptors"].append(descriptor)
         cursor += descriptor_size
     result["allocation_descriptor_count"] = count
-    result["warnings"].append("External directory extents are listed but not read or traversed")
     return result
 
 
@@ -659,7 +658,7 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
         },
         "notes": [
             "Read-only descriptor discovery only.",
-            "No directory traversal, file extraction, decryption, or rebuilding is performed.",
+            "Directory listing is bounded and read-only; no file extraction, decryption, or rebuilding is performed.",
         ],
     }
 

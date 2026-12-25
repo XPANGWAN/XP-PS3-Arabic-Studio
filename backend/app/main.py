@@ -94,7 +94,7 @@ class Capability(BaseModel):
 CAPABILITIES = [
     Capability(id="health", status="ready", description="API health endpoint"),
     Capability(id="project-workspace", status="planned", description="Persistent project storage is not configured yet"),
-    Capability(id="ps3-iso-udf", status="experimental-read-only", description="Read-only ISO/UDF descriptor discovery; no filesystem traversal or extraction"),
+    Capability(id="ps3-iso-udf", status="experimental-read-only", description="Read-only ISO/UDF metadata and bounded directory listing; parser module only, no disc-image upload endpoint or extraction"),
     Capability(id="param-sfo", status="ready-read-only", description="Bounds-checked read-only PARAM.SFO parsing; no writing"),
     Capability(id="psarc-rebuild", status="not-implemented", description="No archive repacker is enabled"),
     Capability(id="pkg-build", status="not-implemented", description="Package building is intentionally unavailable"),
