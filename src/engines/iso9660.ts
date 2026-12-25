@@ -14,10 +14,11 @@ function parseRecord(b:Uint8Array,p:number,end:number,joliet=false,rootRecord=fa
  const extent=le32(b,p+2)+b[p+1],size=le32(b,p+10);
  if(extent!==be32(b,p+6)||size!==be32(b,p+14))bad("نسختا Little/Big Endian في سجل ISO غير متطابقتين.");
  const flags=b[p+25],idLen=b[p+32];if(b[p+26]!==0||b[p+27]!==0)bad("ملفات ISO المتداخلة/interleaved غير مدعومة.");if(33+idLen>n)bad("اسم ملف ISO يتجاوز حدود السجل.");
- if(idLen===1&&(b[p+33]===0||b[p+33]===1))return null;
+ if(idLen===1&&(b[p+33]===1||(b[p+33]===0&&!rootRecord)))return null;
  let name="";
- if(joliet){if(idLen%2)bad("اسم Joliet يحتوي طولاً فردياً غير صالح.");try{name=new TextDecoder("utf-16be",{fatal:true}).decode(b.subarray(p+33,p+33+idLen));}catch{bad("اسم Joliet ليس UCS-2 صالحاً.");}}
- else for(let i=0;i<idLen;i++)name+=String.fromCharCode(b[p+33+i]);
+ const rootIdentifier=rootRecord&&idLen===1&&b[p+33]===0;
+ if(!rootIdentifier){if(joliet){if(idLen%2)bad("اسم Joliet يحتوي طولاً فردياً غير صالح.");try{name=new TextDecoder("utf-16be",{fatal:true}).decode(b.subarray(p+33,p+33+idLen));}catch{bad("اسم Joliet ليس UCS-2 صالحاً.");}}
+ else for(let i=0;i<idLen;i++)name+=String.fromCharCode(b[p+33+i]);}
  name=name.replace(/;\d+$/,"").replace(/\.$/,"");
  if((!name&&!rootRecord)||name==="."||name===".."||name.includes("/")||name.includes("\\")||/[\x00-\x1f]/.test(name))bad("اسم ملف ISO غير آمن.");
  return {path:name,size,extent,isDirectory:(flags&2)!==0,multiExtent:(flags&0x80)!==0};
