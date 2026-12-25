@@ -601,7 +601,7 @@ def _walk_directory(
         warnings.append("Total directory entry count reached the 10,000-entry safety limit")
     for item in entries:
         budget[0] += 1
-        if not item["is_directory"] or item["is_deleted"] or item["is_parent"]:
+        if item["is_deleted"] or item["is_parent"]:
             continue
         child_icb = item["icb"]
         child_entry = _inspect_root_file_entry(
@@ -610,6 +610,15 @@ def _walk_directory(
         item["child_file_entry_status"] = child_entry.get("status")
         if child_entry.get("status") != "parsed":
             item["child_warnings"] = child_entry.get("warnings", [])
+            continue
+        item["file_entry"] = {
+            "kind": child_entry["kind"],
+            "file_type": child_entry["file_type"],
+            "information_length": child_entry["information_length"],
+            "logical_blocks_recorded": child_entry["logical_blocks_recorded"],
+            "allocation_descriptor_type": child_entry["allocation_descriptor_type"],
+        }
+        if not item["is_directory"]:
             continue
         if child_entry.get("file_type") != 4:
             item["child_file_entry_status"] = "not-a-directory"
