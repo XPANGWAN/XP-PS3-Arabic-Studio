@@ -249,7 +249,8 @@ export default function App() {
     updateActive({ resources: (active.resources || []).map(resource => resource.id === id ? { ...resource, content } : resource) });
   };
   const exportResource = (resource: GameResource) => {
-    const blob = new Blob([encodeTextBytes(resource)], { type: "application/octet-stream" });
+    const encoded = encodeTextBytes(resource);
+    const blob = new Blob([encoded.buffer as ArrayBuffer], { type: "application/octet-stream" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
