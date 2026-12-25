@@ -61,7 +61,7 @@ class PsarcTests(unittest.TestCase):
         size_offset = 32 + 2 * 30 + entry.first_block * 2
         archive[size_offset:size_offset + 2] = len(compressed).to_bytes(2, "big")
         with self.assertRaises(PsarcError):
-            inspect_psarc(io.BytesIO(archive))
+            extract_psarc_file(io.BytesIO(archive), "USRDIR/a.bin")
 
     def test_rejects_trailing_bytes_in_compressed_block(self):
         import zlib
@@ -73,7 +73,7 @@ class PsarcTests(unittest.TestCase):
         size_offset = 32 + 2 * 30 + entry.first_block * 2
         archive[size_offset:size_offset + 2] = len(compressed).to_bytes(2, "big")
         with self.assertRaises(PsarcError):
-            inspect_psarc(io.BytesIO(archive))
+            extract_psarc_file(io.BytesIO(archive), "USRDIR/a.bin")
 
 if __name__ == "__main__":
     unittest.main()
