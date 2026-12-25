@@ -27,9 +27,9 @@ uvicorn app.main:app --reload
 2. Checks UDF Anchor Volume Descriptor Pointers and their tag checksums.
 3. Follows the anchor's main Volume Descriptor Sequence (VDS), capped at 4 MiB and 2,048 descriptors.
 4. Validates descriptor tag checksum, descriptor CRC, and recorded logical location.
-5. Reports Primary Volume Descriptor identity, Partition Descriptor geometry, Logical Volume Descriptor identifiers, and bounded Type 1 partition maps.\n6. Resolves and validates the File Set Descriptor (FSD) through its physical partition map, then reports the file-set identifier and root-directory ICB reference.
+5. Reports Primary Volume Descriptor identity, Partition Descriptor geometry, Logical Volume Descriptor identifiers, and bounded Type 1 partition maps.\n6. Resolves and validates the File Set Descriptor (FSD) through its physical partition map, then reports the file-set identifier and root-directory ICB reference.\n7. Validates the root directory File Entry / Extended File Entry and reports its allocation-descriptor layout; external extents are bounded and listed but not read or traversed.
 
-This is **not** yet a complete UDF 2.50 filesystem reader. It does not parse File Identifier Descriptors or file-entry allocation descriptors, traverse directories, extract files, decrypt content, or modify an image. FSD resolution currently supports only 2048-byte logical blocks and Type 1 physical partition maps. Synthetic tests validate the descriptor chain only; compatibility with real PS3 retail images remains unverified until tested with lawful user-owned samples.
+This is **not** yet a complete UDF 2.50 filesystem reader. It does not parse File Identifier Descriptors or file-entry allocation descriptors, traverse directories, extract files, decrypt content, or modify an image. FSD and root ICB resolution currently support only 2048-byte logical blocks and Type 1 physical partition maps. Directory traversal and external extent reads remain disabled. Synthetic tests validate the descriptor chain only; compatibility with real PS3 retail images remains unverified until tested with lawful user-owned samples.
 
 The parser accepts a seekable binary stream and reads only the sectors it needs; it does not load the entire ISO into memory.
 
