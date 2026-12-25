@@ -12,7 +12,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - First-pass inspection for JSON, XML, TXT, CSV and SRT.
 - Game-resource workspace with UTF-8 / BOM-marked UTF-16LE/BE text editing, plus small binary resource preservation and export.
 - Experimental single-file extraction from supported UDF Type 1 recorded or embedded extents.
-- Restricted debug GameData patch-PKG builder for replacement files under a game’s `USRDIR` folder.
+- Browser-side restricted debug GameData patch-PKG builder for replacement files under a game’s `USRDIR` folder; no API service required.
 - Bounds-checked, read-only PARAM.SFO parser running locally in the browser (no API service or upload required).
 - Browser-side PSARC inspection, safe single-file extraction, and zlib rebuild with per-file round-trip validation; no API service required for these operations.
 - Browser-side ISO-9660 volume and directory inspection plus bounded single-file extraction; UDF-only layouts can still use the optional API fallback.
@@ -37,11 +37,11 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-The optional API remains available for UDF-only inspection/extraction and debug GameData patch-PKG generation. ISO-9660, PSARC, and PARAM.SFO operations now run locally in the browser. The API runs separately from GitHub Pages and exposes `/health`, `/api/v1/capabilities`, `POST /api/v1/inspect-disc-image`, `POST /api/v1/extract-disc-file`, and `POST /api/v1/build-translation-pkg`. Single-file UDF extraction is capped at 32 MiB; the disc-image upload limit is 64 GiB. Patch-package input is capped at 128 MiB total. Production API deployment is optional and is not required for local project editing, PARAM.SFO inspection, or PSARC operations.
+The optional API remains available for UDF-only inspection/extraction only. ISO-9660, PSARC, and PARAM.SFO operations now run locally in the browser. The API runs separately from GitHub Pages and exposes `/health`, `/api/v1/capabilities`, `POST /api/v1/inspect-disc-image`, `POST /api/v1/extract-disc-file`, and `POST /api/v1/build-translation-pkg`. Single-file UDF extraction is capped at 32 MiB; the disc-image upload limit is 64 GiB. Patch-package input is capped at 128 MiB total. Production API deployment is optional and is not required for local project editing, PARAM.SFO inspection, or PSARC operations.
 
 ## GitHub-only progress
 
-The site is deployed as static files on GitHub Pages. PARAM.SFO inspection and PSARC inspection/extraction/rebuild now execute in the browser. UDF-only inspection/extraction and PKG generation still use the optional Python API and are the next browser-migration targets. The Render Blueprint is retained only as a fallback; no paid hosting service is required for the browser-side capabilities.
+The site is deployed as static files on GitHub Pages. PARAM.SFO, ISO-9660 inspection/extraction, PSARC inspection/extraction/rebuild, and restricted debug GameData patch-PKG generation now execute in the browser. UDF-only inspection/extraction still uses the optional Python API; debug GameData PKG generation now runs locally in the browser. The Render Blueprint is retained only as a fallback; no paid hosting service is required for the browser-side capabilities.
 
 ## Important support boundaries
 
