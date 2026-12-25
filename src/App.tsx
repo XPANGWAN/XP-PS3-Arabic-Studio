@@ -3,16 +3,17 @@ import type { ReactNode } from "react";
 import {
   Activity, Archive, ArrowDownToLine, ArrowUpFromLine, BookOpen, Check,
   ChevronLeft, CircleHelp, FileJson, FileText, FolderKanban,
-  Gamepad2, HardDrive, Languages, LayoutDashboard, Menu, Plus, Search,
+  Files, Gamepad2, HardDrive, Languages, LayoutDashboard, Menu, Plus, Search,
   ShieldCheck, Sparkles, Trash2, Upload, X
 } from "lucide-react";
 
 type Entry = { id: string; source: string; translated: string; note: string };
+type GameResource = { id: string; path: string; content: string };
 type Project = {
   id: string; name: string; titleId: string; region: string; version: string;
-  createdAt: string; entries: Entry[];
+  createdAt: string; entries: Entry[]; resources?: GameResource[];
 };
-type Page = "dashboard" | "projects" | "translation" | "inspector" | "about";
+type Page = "dashboard" | "projects" | "translation" | "resources" | "inspector" | "about";
 const STORAGE_KEY = "xp-ps3-studio.projects.v1";
 const uid = () => crypto.randomUUID();
 const parseCsv = (input: string): string[][] => {
@@ -66,6 +67,7 @@ const loadProjects = (): Project[] => {
       region: typeof item.region === "string" ? item.region : "غير محدد",
       version: typeof item.version === "string" ? item.version : "1.00",
       createdAt: typeof item.createdAt === "string" ? item.createdAt : new Date().toISOString(),
+      resources: Array.isArray(item.resources) ? item.resources.filter((resource: unknown) => !!resource && typeof resource === "object" && typeof (resource as GameResource).path === "string" && typeof (resource as GameResource).content === "string").map((resource: GameResource) => ({ id: typeof resource.id === "string" ? resource.id : uid(), path: resource.path, content: resource.content })) : [],
       entries: item.entries.filter((entry: unknown) =>
         !!entry && typeof entry === "object" &&
         typeof (entry as Entry).source === "string"
@@ -86,6 +88,7 @@ const nav: { id: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "dashboard", label: "لوحة التحكم", icon: LayoutDashboard },
   { id: "projects", label: "مشاريع الألعاب", icon: FolderKanban },
   { id: "translation", label: "استوديو الترجمة", icon: Languages },
+  { id: "resources", label: "ملفات اللعبة", icon: Files },
   { id: "inspector", label: "فاحص الملفات", icon: FileJson },
   { id: "about", label: "حول الاستوديو", icon: CircleHelp }
 ];
@@ -105,6 +108,7 @@ export default function App() {
   const [inspect, setInspect] = useState<{name:string; size:number; type:string; result:string} | null>(null);
   const [apiBase, setApiBase] = useState(() => safeGetItem("xp-ps3-studio.api-base") || "");
   const fileRef = useRef<HTMLInputElement>(null);
+  const resourcesInputRef = useRef<HTMLInputElement>(null);
   const [sourceText, setSourceText] = useState("");
   const [translatedText, setTranslatedText] = useState("");
   const active = projects.find(p => p.id === activeId) || projects[0] || null;
@@ -178,6 +182,48 @@ export default function App() {
       updateActive({ entries: [...active.entries, ...imported] });
       setNotice("تم استيراد " + imported.length + " مقطع ترجمة من CSV");
     } catch { setNotice("تعذر استيراد CSV. تأكد من وجود عمود source وملف بترميز UTF-8."); }
+  };
+  const importResources = async (files: FileList | null) => {
+    if (!active || !files?.length) return;
+    const existing = active.resources || [];
+    let totalBytes = existing.reduce((sum, item) => sum + new Blob([item.content]).size, 0);
+    const added: GameResource[] = [];
+    const rejected: string[] = [];
+    for (const file of Array.from(files)) {
+      const lower = file.name.toLowerCase();
+      const supported = /\\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/.test(lower);
+      if (!supported || file.size > 1024 * 1024 || totalBytes + file.size > 4 * 1024 * 1024) {
+        rejected.push(file.name);
+        continue;
+      }
+      const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+      added.push({ id: uid(), path, content: await file.text() });
+      totalBytes += file.size;
+    }
+    if (added.length) {
+      updateActive({ resources: [...existing, ...added] });
+      setNotice("تمت إضافة " + added.length + " ملف نصي إلى مساحة اللعبة.");
+    } else {
+      setNotice("لم تتم إضافة ملفات. الصيغ النصية فقط، والحد 1 MiB لكل ملف و4 MiB للمشروع.");
+    }
+    if (rejected.length) setNotice((added.length ? "أضيفت " + added.length + " ملفات. " : "") + "تم تخطي " + rejected.length + " ملفات بسبب الصيغة أو حدود الحجم.");
+  };
+  const updateResource = (id: string, content: string) => {
+    if (!active) return;
+    updateActive({ resources: (active.resources || []).map(resource => resource.id === id ? { ...resource, content } : resource) });
+  };
+  const exportResource = (resource: GameResource) => {
+    const blob = new Blob([resource.content], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = resource.path.split("/").pop() || "translated-resource.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const removeResource = (id: string) => {
+    if (!active) return;
+    updateActive({ resources: (active.resources || []).filter(resource => resource.id !== id) });
   };
   const importProject = async (file: File) => {
     try {
@@ -292,6 +338,7 @@ export default function App() {
         {page === "projects" && <section className="page-stack"><div className="section-heading"><div><h2>مشاريعك</h2><p>كل لعبة لها مساحة مستقلة وملف ترجمة خاص بها.</p></div><button className="primary-btn" onClick={() => setShowCreate(true)}><Plus size={17}/> إنشاء مشروع</button></div><div className="toolbar"><div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="ابحث باسم اللعبة أو Title ID..."/></div><label className="secondary-btn file-button"><ArrowUpFromLine size={16}/> استيراد مشروع<input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importProject(e.target.files[0])}/></label></div>
           {filtered.length ? <div className="project-grid">{filtered.map(p => <article className={"project-card " + (active?.id === p.id ? "selected" : "")} key={p.id}><div className="project-card-top"><div className="project-icon"><Gamepad2 size={22}/></div><span className="tag">PS3</span></div><h3>{p.name}</h3><p className="muted">{p.titleId || "لم يحدد Title ID"}</p><div className="project-meta"><span><Languages size={14}/>{p.entries.length} نص</span><span><Activity size={14}/>{p.region}</span></div><div className="card-actions"><button className="secondary-btn" onClick={() => { setActiveId(p.id); setPage("translation"); }}>فتح المشروع</button><button className="icon-btn danger" title="حذف المشروع" onClick={() => { if (confirm("حذف هذا المشروع من التخزين المحلي؟")) { const next = projects.filter(x => x.id !== p.id); save(next); if (activeId === p.id) setActiveId(next[0]?.id || ""); } }}><Trash2 size={16}/></button></div></article>)}</div> : <Empty title="لا توجد مشاريع مطابقة" text="أنشئ مشروعاً جديداً أو غيّر عبارة البحث."/>}</section>}
         {page === "translation" && <section className="page-stack"><div className="section-heading"><div><h2>استوديو الترجمة</h2><p>أضف النص الأصلي والترجمة العربية وراجعها داخل مشروعك.</p></div>{active && <div className="translation-tools"><label className="secondary-btn file-button"><ArrowUpFromLine size={15}/> استيراد CSV<input type="file" accept=".csv,text/csv" onChange={e => e.target.files?.[0] && importCsv(e.target.files[0])}/></label><button className="secondary-btn" onClick={exportCsv}><ArrowDownToLine size={15}/> CSV</button><button className="secondary-btn" onClick={exportProject}><ArrowDownToLine size={15}/> JSON</button></div>}</div>{!active ? <Empty title="ابدأ بمشروع لعبة" text="أنشئ مشروعاً أولاً حتى تحفظ الترجمات داخله." action={() => setShowCreate(true)}/> : <><div className="active-project-strip"><div className="project-icon small"><Gamepad2 size={18}/></div><div><b>{active.name}</b><small>{active.titleId || "بدون Title ID"}</small></div><span className="tag">مساحة نشطة</span></div><div className="translation-add panel"><div className="panel-title"><div><h3>إضافة مقطع ترجمة</h3><p>تُحفظ البيانات تلقائياً في هذا المتصفح.</p></div><Sparkles size={19}/></div><div className="translation-columns"><label>النص الأصلي<textarea dir="auto" value={sourceText} onChange={e => setSourceText(e.target.value)} placeholder="أدخل النص الأصلي هنا..."/></label><label>الترجمة العربية<textarea dir="rtl" value={translatedText} onChange={e => setTranslatedText(e.target.value)} placeholder="اكتب الترجمة العربية هنا..."/></label></div><div className="panel-footer"><span className="muted">تأكد من مراجعة المتغيرات والأكواد داخل النص.</span><button className="primary-btn" disabled={!sourceText.trim()} onClick={addEntry}><Plus size={16}/> إضافة إلى المشروع</button></div></div><div className="section-heading compact-heading"><div><h2>قائمة النصوص <span className="count">{translationStats.total}</span></h2><p>مكتمل: {translationStats.complete} · ناقص: {translationStats.missing} · تحذيرات الرموز: {translationStats.tokenIssues}</p></div></div>{active.entries.length > 0 && <div className="entry-tools"><div className="search-box"><Search size={16}/><input value={entryQuery} onChange={e => setEntryQuery(e.target.value)} placeholder="ابحث في النص الأصلي أو الترجمة..."/></div><select aria-label="تصفية مقاطع الترجمة" value={entryFilter} onChange={e => setEntryFilter(e.target.value as typeof entryFilter)}><option value="all">كل المقاطع</option><option value="missing">ترجمة ناقصة</option><option value="complete">مترجمة</option><option value="tokens">اختلاف الرموز</option></select></div>}{visibleEntries.length ? <div className="entry-list">{visibleEntries.map(entry => <article className="entry-card" key={entry.id}><div className="entry-number">{String(active.entries.findIndex(e => e.id === entry.id)+1).padStart(2,"0")}</div><div className="entry-content"><div className="entry-pair"><div><small>ORIGINAL</small><p dir="auto">{entry.source}</p></div><div><small>ARABIC</small><textarea dir="rtl" value={entry.translated} onChange={e => updateEntry(entry.id,{translated:e.target.value})} placeholder="الترجمة..."/><textarea className="entry-note" dir="auto" value={entry.note} onChange={e => updateEntry(entry.id,{note:e.target.value})} placeholder="ملاحظات المراجع (اختياري)..."/>{!hasMatchingTokens(entry.source,entry.translated) && <small className="token-warning">تحذير: المتغيرات أو الرموز لا تتطابق مع النص الأصلي.</small>}</div></div></div><button className="icon-btn danger" onClick={() => updateActive({entries: active.entries.filter(e => e.id !== entry.id)})} title="حذف المقطع"><Trash2 size={16}/></button></article>)}</div> : active.entries.length ? <Empty title="لا توجد نتائج" text="غيّر البحث أو التصفية لعرض مقاطع أخرى."/> : <Empty title="لا توجد نصوص بعد" text="ابدأ بإضافة أول مقطع من النموذج أعلاه."/>}</>}</section>}
+        {page === "resources" && <section className="page-stack"><div className="section-heading"><div><h2>ملفات اللعبة</h2><p>استورد الملفات النصية المستخرجة، عدّل محتواها، ثم صدّر النسخة المعربة.</p></div>{active && <button className="primary-btn" onClick={() => resourcesInputRef.current?.click()}><Upload size={16}/> استيراد ملفات</button>}</div><input ref={resourcesInputRef} type="file" hidden multiple accept=".txt,.csv,.srt,.xml,.json,.ini,.cfg,.po,.yaml,.yml,.strings,.lang" onChange={e => { void importResources(e.target.files); e.target.value = ""; }}/>{!active ? <Empty title="ابدأ بمشروع لعبة" text="أنشئ مشروعاً أولاً لإدارة ملفات اللعبة." action={() => setShowCreate(true)}/> : <><div className="active-project-strip"><div className="project-icon small"><Files size={18}/></div><div><b>{active.name}</b><small>{(active.resources || []).length} ملف محفوظ في مساحة المشروع</small></div><span className="tag">ملفات نصية</span></div><div className="callout"><ShieldCheck size={19}/><p><b>حماية الملفات الأصلية</b><br/>تُحفظ نسخة العمل داخل المشروع ولا يتغير الملف الأصلي على جهازك. هذه المرحلة تقبل الملفات النصية المستخرجة فقط؛ لا تدعم استخراج ISO أو تعديل الملفات الثنائية بعد.</p></div>{(active.resources || []).length ? <div className="resource-list">{(active.resources || []).map(resource => <article className="panel resource-card" key={resource.id}><div className="result-head"><div className="project-icon small"><FileText size={18}/></div><div><b dir="auto">{resource.path}</b><small>{new Blob([resource.content]).size.toLocaleString()} bytes · UTF-8</small></div><button className="secondary-btn" onClick={() => exportResource(resource)}><ArrowDownToLine size={15}/> تصدير</button><button className="icon-btn danger" title="إزالة من المشروع" onClick={() => removeResource(resource.id)}><Trash2 size={15}/></button></div><textarea className="resource-editor" dir="auto" spellCheck={false} value={resource.content} onChange={e => updateResource(resource.id,e.target.value)}/></article>)}</div> : <Empty title="لا توجد ملفات مستوردة" text="استورد ملفات TXT أو SRT أو XML أو JSON وغيرها من الملفات النصية المستخرجة من لعبتك."/>}</>}</section>}
         {page === "inspector" && <section className="page-stack"><div className="section-heading"><div><h2>فاحص الملفات</h2><p>فحص محلي للنصوص، وتحليل ISO وPARAM.SFO عبر محرك المعالجة عند إعداده.</p></div><span className="tag warning-tag">قراءة فقط</span></div><div className="dropzone" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) void inspectFile(f); }}><input ref={fileRef} type="file" hidden onChange={e => e.target.files?.[0] && void inspectFile(e.target.files[0])}/><div className="drop-icon"><Upload size={24}/></div><h3>اختر ملفاً للفحص</h3><p>اسحب الملف إلى هنا أو اختره من جهازك.</p><button className="primary-btn" onClick={() => fileRef.current?.click()}><HardDrive size={16}/> اختيار ملف</button><small>TXT · CSV · JSON · XML · SRT · ISO · SFO · PSARC</small></div><div className="panel api-config"><label>عنوان محرك المعالجة (اختياري)<input dir="ltr" value={apiBase} onChange={e => { setApiBase(e.target.value); safeSetItem("xp-ps3-studio.api-base", e.target.value); }} placeholder="https://your-api.example.com"/></label><small>يستخدم هذا العنوان لتحليل PARAM.SFO وفحص صور ISO. يجب إعداد CORS بعنوان الموقع في الخادم؛ صور ISO تُرسل إلى الخادم للقراءة فقط.</small></div>{inspect && <div className="panel inspection-result"><div className="result-head"><div className="project-icon small"><FileText size={18}/></div><div><b>{inspect.name}</b><small>{(inspect.size/1024/1024).toFixed(2)} MB · {inspect.type}</small></div><span className="tag">نتيجة الفحص</span></div><p>{inspect.result}</p></div>}<div className="callout"><ShieldCheck size={19}/><p><b>حماية الملفات الأصلية</b><br/>الملفات النصية تُفحص محلياً. عند ضبط عنوان الخادم، تُرسل ملفات SFO وصور ISO إليه للتحليل للقراءة فقط. لا يتم تعديل الملف الأصلي أو استخراج محتويات اللعبة.</p></div></section>}
         {page === "about" && <section className="page-stack"><div className="about-hero"><div className="brand-mark large"><Gamepad2 size={30}/></div><span className="eyebrow">LOCALIZATION WORKSPACE</span><h2>XP PS3 Arabic Studio</h2><p>مساحة عمل لبناء مشاريع تعريب ألعاب PlayStation 3، مع فصل أدوات إدارة الترجمة عن محركات تحليل الملفات.</p><span className="tag">إعادة بناء — الإصدار التأسيسي 1.0</span></div><div className="feature-grid"><Feature icon={<FolderKanban/>} title="مشاريع مستقلة" text="حفظ بيانات كل لعبة وترجماتها بشكل منفصل على جهازك."/><Feature icon={<Languages/>} title="محرر ترجمة" text="إدارة النص الأصلي والترجمة العربية وتصدير بيانات المشروع."/><Feature icon={<FileJson/>} title="فحص نصوص" text="قراءة أولية والتحقق من بنية JSON وXML والنصوص."/><Feature icon={<ShieldCheck/>} title="شفافية الدعم" text="نوضح بوضوح ما هو متاح وما يحتاج إلى محرك واختبارات إضافية." /></div><div className="callout"><BookOpen size={19}/><p>هذه النسخة هي أساس الواجهة وإدارة الترجمة. استخراج ISO وقراءة UDF وإعادة بناء PSARC أو PKG ليست ميزات مكتملة هنا، وستضاف فقط بعد تنفيذ واختبار محركاتها.</p></div></section>}
       </div>
