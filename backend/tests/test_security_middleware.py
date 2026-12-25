@@ -1,6 +1,8 @@
 import asyncio
 import os
 import subprocess
+import time
+from collections import deque
 import sys
 import unittest
 from pathlib import Path
@@ -86,12 +88,11 @@ class RateLimitMiddlewareTests(MiddlewareTestHelpers, unittest.TestCase):
         self.assertIn(("app", 200), events)
 
     def test_expired_requests_are_removed_from_the_window(self):
-        clock = [100.0] * 60 + [160.0]
-        with patch("app.main.XP_ENVIRONMENT", "production"), patch("app.main.time.monotonic", side_effect=clock):
-            for _ in range(60):
-                self.run_request(self.middleware)
+        self.middleware.hits["127.0.0.1"] = deque([time.monotonic() - 61])
+        with patch("app.main.XP_ENVIRONMENT", "production"):
             events = self.run_request(self.middleware)
         self.assertIn(("app", 200), events)
+        self.assertEqual(len(self.middleware.hits["127.0.0.1"]), 1)
 
     def test_non_production_environment_does_not_apply_limit(self):
         with patch("app.main.XP_ENVIRONMENT", "development"):
