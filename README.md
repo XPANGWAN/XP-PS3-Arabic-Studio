@@ -11,7 +11,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - Placeholder-token comparison to flag likely broken variables during translation.
 - Read-only first-pass inspection for JSON, XML, TXT, CSV and SRT.
 - Bounds-checked, read-only PARAM.SFO parser in the separate FastAPI service.
-- Experimental read-only ISO-9660/UDF descriptor reader: volume recognition, anchor validation, bounded main VDS scan, and initial PVD/partition/LVD metadata.
+- Experimental read-only ISO-9660/UDF parser module: descriptor validation, Type 1 partition mapping, FSD/root ICB inspection, File Entry metadata, FID names, and bounded directory listing with loop/depth limits.
 - GitHub Actions checks for frontend, backend, and Pages deployment.
 
 ## Run the frontend
@@ -32,10 +32,10 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-The API runs separately from GitHub Pages. It exposes `/health`, `/api/v1/capabilities`, and `POST /api/v1/inspect-sfo`. Request bodies are limited to 6 MiB; the SFO parser accepts files up to 4 MiB. Set `XP_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins; CORS is deny-by-default. The API is not deployed and must not be publicly exposed until authentication, rate limits, quotas, and monitoring are configured.
+The API runs separately from GitHub Pages. It exposes `/health`, `/api/v1/capabilities`, and `POST /api/v1/inspect-sfo`; the ISO/UDF parser is not yet exposed through a disc-image upload endpoint. Request bodies are limited to 6 MiB; the SFO parser accepts files up to 4 MiB. Set `XP_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins; CORS is deny-by-default. The API is not deployed and must not be publicly exposed until authentication, rate limits, quotas, and monitoring are configured.
 
 ## Important support boundaries
 
-The ISO/UDF reader currently follows the main UDF Volume Descriptor Sequence and reports initial volume/partition metadata. It does **not** yet read the File Set Descriptor or directory/file entries, extract files, support all UDF 2.50 features, decrypt game data, rebuild PSARC, or create PKG files. Each next format layer must be implemented and tested before being marked ready.
+The ISO/UDF parser currently reads the main UDF Volume Descriptor Sequence, resolves supported Type 1 physical partition maps, parses the File Set Descriptor and root File Entry, and lists directory entries with bounded recursion. It supports only 2048-byte logical blocks and recorded extents through Type 1 maps. It does **not** extract file contents, decrypt game data, support all UDF 2.50 layouts, rebuild PSARC, or create PKG files. The tests use synthetic images; compatibility with real retail PS3 images is not yet verified.
 
 Original game files should remain untouched. Work on copies and avoid committing copyrighted game images or proprietary game assets.
