@@ -715,7 +715,7 @@ export default function App() {
     {showCreate && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setShowCreate(false)}><div className="modal"><div className="modal-head"><div><h2>إنشاء مشروع لعبة</h2><p>أدخل البيانات الأساسية، ويمكنك تعديلها لاحقاً.</p></div><button className="icon-btn" onClick={() => setShowCreate(false)}><X size={19}/></button></div><label>اسم اللعبة<input autoFocus value={draftName} onChange={e => setDraftName(e.target.value)} placeholder="مثال: Uncharted 2"/></label><label>Title ID <input dir="ltr" value={draftTitle} onChange={e => setDraftTitle(e.target.value)} placeholder="مثال: BCES00509"/></label><div className="modal-actions"><button className="secondary-btn" onClick={() => setShowCreate(false)}>إلغاء</button><button className="primary-btn" onClick={createProject}><Plus size={16}/> إنشاء المشروع</button></div></div></div>}
   </div>;
 }
-function Dashboard({projects,onOpen,onNavigate}:{projects:Project[];onOpen:(id:string)=>void;onNavigate:(page:Page)=>void}) {
+function Dashboard({projects,onOpen,onNavigate}:{projects:Project[];onCreate:()=>void;onOpen:(id:string)=>void;onNavigate:(page:Page)=>void}) {
   const total=projects.reduce((n,p)=>n+p.entries.length,0);
   const steps=[
     {number:"1",title:"اختر ملف اللعبة",text:"اختر صورة ISO من هاتفك. سيبدأ الاستوديو بفحصها وعرض الملفات التي يستطيع قراءتها.",action:"اختيار اللعبة",run:()=>onNavigate("inspector"),icon:<HardDrive size={20}/>},
