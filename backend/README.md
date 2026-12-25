@@ -16,7 +16,8 @@ uvicorn app.main:app --reload
 - `GET /health`
 - `GET /api/v1/capabilities`
 - `POST /api/v1/inspect-sfo` — JSON body with `content_base64`; read-only PARAM.SFO parser, maximum 4 MiB decoded file.
-- Request bodies are capped at 6 MiB before JSON parsing. The encoded SFO field is also length-bounded.
+- `POST /api/v1/inspect-disc-image` — multipart upload using field `file`; streaming, read-only ISO/UDF inspection with a 64 GiB upload limit. No file extraction or rewriting.
+- JSON request bodies are capped at 6 MiB before parsing. Disc-image uploads use a separate streaming limit and are not buffered in memory by the request-size middleware.
 - CORS is deny-by-default. Set `XP_ALLOWED_ORIGINS` to exact comma-separated frontend origins.
 
 ## PS3 disc-image reader status

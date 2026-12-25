@@ -32,7 +32,7 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-The API runs separately from GitHub Pages. It exposes `/health`, `/api/v1/capabilities`, and `POST /api/v1/inspect-sfo`; the ISO/UDF parser is not yet exposed through a disc-image upload endpoint. Request bodies are limited to 6 MiB; the SFO parser accepts files up to 4 MiB. Set `XP_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins; CORS is deny-by-default. The API is not deployed and must not be publicly exposed until authentication, rate limits, quotas, and monitoring are configured.
+The API runs separately from GitHub Pages. It exposes `/health`, `/api/v1/capabilities`, `POST /api/v1/inspect-sfo`, and `POST /api/v1/inspect-disc-image` (multipart field `file`, streaming upload capped at 64 GiB). The SFO parser accepts files up to 4 MiB. The disc-image endpoint performs read-only inspection only; it does not extract or rewrite files. Set `XP_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins; CORS is deny-by-default. The API is not deployed and must not be publicly exposed until authentication, rate limits, quotas, and monitoring are configured.
 
 ## Important support boundaries
 
