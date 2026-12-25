@@ -220,7 +220,8 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
         if not block:
             continue
         tag = _descriptor_tag(block)
-        if (tag and tag.get("tag_id") == 2 and tag.get("valid")\n                and tag.get("descriptor_crc_valid") and tag.get("location") == sector_number):
+        if (tag and tag.get("tag_id") == 2 and tag.get("valid")
+                and tag.get("descriptor_crc_valid") and tag.get("location") == sector_number):
             main_length, main_location, reserve_length, reserve_location = struct.unpack_from(
                 "<IIII", block, 16
             )
