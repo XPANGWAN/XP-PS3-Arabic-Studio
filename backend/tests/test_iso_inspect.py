@@ -62,11 +62,25 @@ def make_file_set_descriptor():
 def make_root_file_entry():
     block = bytearray(SECTOR_SIZE)
     block[25] = 4  # Directory
-    struct.pack_into("<H", block, 30, 3)  # Embedded allocation descriptors
-    struct.pack_into("<Q", block, 56, 0)
+    struct.pack_into("<H", block, 30, 0)  # Short Allocation Descriptors
+    struct.pack_into("<Q", block, 56, SECTOR_SIZE)
+    struct.pack_into("<Q", block, 64, 1)
     struct.pack_into("<I", block, 168, 0)
-    struct.pack_into("<I", block, 172, 0)
-    set_tag(block, 261, 3, 160)
+    struct.pack_into("<I", block, 172, 8)
+    struct.pack_into("<II", block, 176, SECTOR_SIZE, 4)
+    set_tag(block, 261, 3, 168)
+    return bytes(block)
+
+
+def make_file_identifier_descriptor():
+    block = bytearray(SECTOR_SIZE)
+    struct.pack_into("<H", block, 16, 1)
+    block[18] = 0
+    block[19] = 5
+    struct.pack_into("<IIH", block, 20, SECTOR_SIZE, 5, 0)
+    struct.pack_into("<H", block, 36, 0)
+    block[38:43] = bytes((8,)) + b"GAME"
+    set_tag(block, 257, 4, 28)
     return bytes(block)
 
 
@@ -106,6 +120,7 @@ class DiscImageInspectionTests(unittest.TestCase):
             image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
         image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
         image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry()
+        image[404 * SECTOR_SIZE:405 * SECTOR_SIZE] = make_file_identifier_descriptor()
         result = inspect_disc_image(io.BytesIO(image))
         udf = result["udf"]
         self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
@@ -122,8 +137,10 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["root_directory_file_entry"]["status"], "parsed")
         self.assertEqual(udf["root_directory_file_entry"]["kind"], "file-entry")
         self.assertEqual(udf["root_directory_file_entry"]["file_type"], 4)
-        self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_type"], 3)
-        self.assertEqual(udf["root_directory_file_entry"]["embedded_data_length"], 0)
+        self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_type"], 0)
+        self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_count"], 1)
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["name"], "GAME")
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 5)
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
