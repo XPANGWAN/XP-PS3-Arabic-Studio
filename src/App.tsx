@@ -39,7 +39,7 @@ const parseCsv = (input: string): string[][] => {
 };
 const csvQuote = (value: string) => '"' + value.replace(/"/g, '""') + '"';
 const hasMatchingTokens = (source: string, translated: string) => {
-  const pattern = /%(?:\\d+\\$)?[sdif]|\\{[A-Za-z0-9_.-]+\\}/g;
+  const pattern = /%(?:\d+\$)?[sdif]|\{[A-Za-z0-9_.-]+\}/g;
   const tokens = (value: string) => [...(value.match(pattern) || [])].sort().join("|");
   return tokens(source) === tokens(translated);
 };
