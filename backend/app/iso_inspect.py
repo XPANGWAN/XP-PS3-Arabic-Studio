@@ -16,6 +16,7 @@ MAX_VDS_BYTES = 4 * 1024 * 1024
 MAX_VDS_DESCRIPTORS = 2048
 MAX_DIRECTORY_BYTES = 4 * 1024 * 1024
 MAX_DIRECTORY_ENTRIES = 10000
+MAX_DIRECTORY_DEPTH = 8
 
 
 class DiscImageError(ValueError):
@@ -385,6 +386,7 @@ def _inspect_root_file_entry(
             result["warnings"].append("Embedded information length exceeds its allocation descriptor area")
             return result
         result["embedded_data_length"] = information_length
+        result["_embedded_data"] = bytes(block[data_start + ea_length:data_start + ea_length + information_length])
         result["allocation_descriptor_count"] = 0
         return result
 
@@ -452,7 +454,9 @@ def _read_root_directory_extents(
     chunks = []
     warnings = []
     if root_entry.get("allocation_descriptor_type") == 3:
-        warnings.append("Embedded directory data is recognized but FID parsing is deferred")
+        embedded = root_entry.get("_embedded_data", b"")
+        if embedded:
+            chunks.append((root_icb["location_block"], embedded))
         return chunks, warnings
     if root_entry.get("allocation_descriptor_type") not in (0, 1, 2):
         warnings.append("Directory allocation descriptor format is not supported for reading")
@@ -564,6 +568,58 @@ def _parse_file_identifier_descriptors(chunks: list[tuple[int, bytes]]) -> tuple
                 warnings.append("Directory entry count reached the 10,000-entry safety limit")
                 return entries, warnings
             offset += (descriptor_length + 3) & ~3
+    return entries, warnings
+
+
+
+def _walk_directory(
+    stream: BinaryIO,
+    total_sectors: int,
+    logical_volume: dict,
+    partitions: list[dict],
+    directory_icb: dict,
+    directory_entry: dict,
+    depth: int,
+    visited: set[tuple[int, int]],
+    budget: list[int],
+) -> tuple[list[dict], list[str]]:
+    key = (directory_icb["partition_reference"], directory_icb["location_block"])
+    if key in visited:
+        return [], ["Directory ICB loop detected; repeated directory was not traversed"]
+    visited.add(key)
+    if depth > MAX_DIRECTORY_DEPTH:
+        return [], ["Directory nesting depth exceeded the safety limit"]
+
+    chunks, warnings = _read_root_directory_extents(
+        stream, total_sectors, logical_volume, partitions, directory_icb, directory_entry
+    )
+    entries, parse_warnings = _parse_file_identifier_descriptors(chunks)
+    warnings.extend(parse_warnings)
+    for item in entries:
+        budget[0] += 1
+        if budget[0] > MAX_DIRECTORY_ENTRIES:
+            warnings.append("Total directory entry count reached the 10,000-entry safety limit")
+            break
+        if not item["is_directory"] or item["is_deleted"] or item["is_parent"]:
+            continue
+        child_icb = item["icb"]
+        child_entry = _inspect_root_file_entry(
+            stream, total_sectors, logical_volume, partitions, child_icb
+        )
+        item["child_file_entry_status"] = child_entry.get("status")
+        if child_entry.get("status") != "parsed":
+            item["child_warnings"] = child_entry.get("warnings", [])
+            continue
+        if child_entry.get("file_type") != 4:
+            item["child_file_entry_status"] = "not-a-directory"
+            continue
+        child_entries, child_warnings = _walk_directory(
+            stream, total_sectors, logical_volume, partitions, child_icb, child_entry,
+            depth + 1, visited, budget
+        )
+        item["children"] = child_entries
+        if child_warnings:
+            item["child_warnings"] = child_warnings
     return entries, warnings
 
 
@@ -686,11 +742,11 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
                 )
                 root_entry = result["udf"]["root_directory_file_entry"]
                 if root_entry.get("status") == "parsed":
-                    chunks, directory_warnings = _read_root_directory_extents(
+                    entries, directory_warnings = _walk_directory(
                         stream, total_sectors, logical_volume, result["udf"]["partition_descriptors"],
-                        fsd["root_directory_icb"], root_entry
+                        fsd["root_directory_icb"], root_entry, 0, set(), [0]
                     )
-                    entries, parse_warnings = _parse_file_identifier_descriptors(chunks)
                     root_entry["directory_entries"] = entries
-                    root_entry["directory_warnings"] = directory_warnings + parse_warnings
+                    root_entry["directory_warnings"] = directory_warnings
+                    root_entry.pop("_embedded_data", None)
     return result
