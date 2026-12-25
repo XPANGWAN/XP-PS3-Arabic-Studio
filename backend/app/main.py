@@ -205,7 +205,7 @@ async def inspect_disc_image_endpoint(file: UploadFile = File(...)):
         if upload_size > MAX_DISC_IMAGE_BYTES:
             raise HTTPException(status_code=413, detail="Disc image upload exceeds the 64 GiB safety limit")
         file.file.seek(0)
-        return {"format": "ISO-9660/UDF", **inspect_disc_image_stream(file.file)}
+        return {"format": "ISO-9660/UDF", **(await run_in_threadpool(inspect_disc_image_stream, file.file))}
     except DiscImageError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
@@ -257,8 +257,8 @@ async def build_translation_pkg_endpoint(
             total_bytes += size
             if total_bytes > MAX_TOTAL_BYTES:
                 raise HTTPException(status_code=413, detail="Combined patch data exceeds the 128 MiB limit")
-            upload.file.seek(0)
-            content = upload.file.read(MAX_FILE_BYTES + 1)
+            await upload.seek(0)
+            content = await upload.read(MAX_FILE_BYTES + 1)
             if len(content) != size:
                 raise HTTPException(status_code=422, detail="A patch file could not be read completely")
             resources.append((path, content))
