@@ -25,6 +25,29 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 413)
 
+    def test_disc_image_upload_inspection(self):
+        sector_size = 2048
+        image = bytearray(sector_size * 300)
+        pvd = memoryview(image)[16 * sector_size:17 * sector_size]
+        pvd[0] = 1
+        pvd[1:6] = b"CD001"
+        pvd[6] = 1
+        pvd[40:49] = b"TEST DISC"
+        response = self.client.post(
+            "/api/v1/inspect-disc-image",
+            files={"file": ("test.iso", bytes(image), "application/octet-stream")},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["sector_size"], sector_size)
+        self.assertTrue(response.json()["iso9660_detected"])
+
+    def test_disc_image_upload_rejects_too_small_file(self):
+        response = self.client.post(
+            "/api/v1/inspect-disc-image",
+            files={"file": ("small.iso", bytes(2048 * 4), "application/octet-stream")},
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_capabilities_are_explicit(self):
         response = self.client.get("/api/v1/capabilities")
         self.assertEqual(response.status_code, 200)

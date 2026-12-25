@@ -1,13 +1,20 @@
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .sfo import SFOFormatError, decode_sfo_base64, parse_sfo
+from .iso_inspect import DiscImageError, inspect_disc_image as inspect_disc_image_stream
 
 MAX_REQUEST_BODY = 6 * 1024 * 1024
 MAX_SFO_BASE64_LENGTH = ((4 * 1024 * 1024 + 2) // 3) * 4
+MAX_DISC_IMAGE_BYTES = 64 * 1024 * 1024 * 1024
+MAX_DISC_IMAGE_REQUEST = MAX_DISC_IMAGE_BYTES + 1024 * 1024
+
+
+class RequestBodyTooLarge(Exception):
+    pass
 
 
 class MaxBodySizeMiddleware:
@@ -20,6 +27,36 @@ class MaxBodySizeMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope.get("method") not in {"POST", "PUT", "PATCH"}:
             await self.app(scope, receive, send)
+            return
+
+        if scope.get("path") == "/api/v1/inspect-disc-image" and scope.get("method") == "POST":
+            content_length = next(
+                (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
+                None,
+            )
+            if content_length:
+                try:
+                    if int(content_length) > MAX_DISC_IMAGE_REQUEST:
+                        await self._disc_too_large(send)
+                        return
+                except ValueError:
+                    await self._bad_length(send)
+                    return
+            received = 0
+
+            async def limited_receive():
+                nonlocal received
+                message = await receive()
+                if message["type"] == "http.request":
+                    received += len(message.get("body", b""))
+                    if received > MAX_DISC_IMAGE_REQUEST:
+                        raise RequestBodyTooLarge()
+                return message
+
+            try:
+                await self.app(scope, limited_receive, send)
+            except RequestBodyTooLarge:
+                await self._disc_too_large(send)
             return
 
         content_length = next(
@@ -69,6 +106,14 @@ class MaxBodySizeMiddleware:
         await send({"type": "http.response.body", "body": payload})
 
     @staticmethod
+    async def _disc_too_large(send):
+        payload = b'{"detail":"Disc image upload exceeds the 64 GiB safety limit"}'
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())
+        ]})
+        await send({"type": "http.response.body", "body": payload})
+
+    @staticmethod
     async def _bad_length(send):
         payload = b'{"detail":"Invalid Content-Length header"}'
         await send({"type": "http.response.start", "status": 400, "headers": [
@@ -94,7 +139,7 @@ class Capability(BaseModel):
 CAPABILITIES = [
     Capability(id="health", status="ready", description="API health endpoint"),
     Capability(id="project-workspace", status="planned", description="Persistent project storage is not configured yet"),
-    Capability(id="ps3-iso-udf", status="experimental-read-only", description="Read-only ISO/UDF metadata and bounded directory listing; parser module only, no disc-image upload endpoint or extraction"),
+    Capability(id="ps3-iso-udf", status="experimental-read-only", description="Read-only ISO/UDF metadata and bounded directory listing; no file extraction or rewriting"),
     Capability(id="param-sfo", status="ready-read-only", description="Bounds-checked read-only PARAM.SFO parsing; no writing"),
     Capability(id="psarc-rebuild", status="not-implemented", description="No archive repacker is enabled"),
     Capability(id="pkg-build", status="not-implemented", description="Package building is intentionally unavailable"),
@@ -131,3 +176,18 @@ def inspect_sfo(request: SFOInspectRequest):
         return {"format": "PARAM.SFO", **parse_sfo(raw)}
     except SFOFormatError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+ 
+@app.post("/api/v1/inspect-disc-image")
+async def inspect_disc_image_endpoint(file: UploadFile = File(...)):
+    try:
+        file.file.seek(0, 2)
+        upload_size = file.file.tell()
+        if upload_size > MAX_DISC_IMAGE_BYTES:
+            raise HTTPException(status_code=413, detail="Disc image upload exceeds the 64 GiB safety limit")
+        file.file.seek(0)
+        return {"format": "ISO-9660/UDF", **inspect_disc_image_stream(file.file)}
+    except DiscImageError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
