@@ -595,11 +595,12 @@ def _walk_directory(
     )
     entries, parse_warnings = _parse_file_identifier_descriptors(chunks)
     warnings.extend(parse_warnings)
+    available = max(0, MAX_DIRECTORY_ENTRIES - budget[0])
+    if len(entries) > available:
+        entries = entries[:available]
+        warnings.append("Total directory entry count reached the 10,000-entry safety limit")
     for item in entries:
         budget[0] += 1
-        if budget[0] > MAX_DIRECTORY_ENTRIES:
-            warnings.append("Total directory entry count reached the 10,000-entry safety limit")
-            break
         if not item["is_directory"] or item["is_deleted"] or item["is_parent"]:
             continue
         child_icb = item["icb"]
