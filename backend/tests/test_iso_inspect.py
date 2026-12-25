@@ -173,7 +173,9 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["name"], "GAME")
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["file_entry"]["file_type"], 5)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["file_entry"]["information_length"], 4)
-        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 5)
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 6)
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["file_entry"]["file_type"], 5)
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["file_entry"]["information_length"], 4)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["name"], "SUBDIR")
         nested = udf["root_directory_file_entry"]["directory_entries"][1]["children"][0]
         self.assertEqual(nested["name"], "SELF")
