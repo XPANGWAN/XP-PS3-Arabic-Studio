@@ -3,7 +3,7 @@
 ## Layers
 
 - `src/`: React web interface and local project workflow.
-- `backend/app/`: FastAPI service, bounded UDF extraction, and restricted debug GameData patch-PKG writer.
+- `backend/app/`: FastAPI service, bounded UDF extraction, common PSARC extraction/rebuild, and restricted debug GameData patch-PKG writer.
 - Future `engines/`: isolated format adapters (ISO/UDF, SFO, PSARC, text resources, fonts).
 - `backend/tests/`: API contract tests.
 - `.github/workflows/`: frontend build and backend test automation.
