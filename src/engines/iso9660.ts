@@ -9,7 +9,7 @@ async function readRange(file:File,offset:number,length:number):Promise<Uint8Arr
 const le16=(b:Uint8Array,p:number)=>b[p]|b[p+1]<<8;
 const le32=(b:Uint8Array,p:number)=>(b[p]|b[p+1]<<8|b[p+2]<<16|b[p+3]<<24)>>>0;
 const be32=(b:Uint8Array,p:number)=>(b[p]*0x1000000+b[p+1]*0x10000+b[p+2]*0x100+b[p+3])>>>0;
-function parseRecord(b:Uint8Array,p:number,end:number,joliet=false):IsoFileItem|null{
+function parseRecord(b:Uint8Array,p:number,end:number,joliet=false,rootRecord=false):IsoFileItem|null{
  const n=b[p];if(!n)return null;if(n<34||p+n>end)bad("سجل دليل ISO-9660 مقطوع.");
  const extent=le32(b,p+2)+b[p+1],size=le32(b,p+10);
  if(extent!==be32(b,p+6)||size!==be32(b,p+14))bad("نسختا Little/Big Endian في سجل ISO غير متطابقتين.");
@@ -19,7 +19,7 @@ function parseRecord(b:Uint8Array,p:number,end:number,joliet=false):IsoFileItem|
  if(joliet){if(idLen%2)bad("اسم Joliet يحتوي طولاً فردياً غير صالح.");try{name=new TextDecoder("utf-16be",{fatal:true}).decode(b.subarray(p+33,p+33+idLen));}catch{bad("اسم Joliet ليس UCS-2 صالحاً.");}}
  else for(let i=0;i<idLen;i++)name+=String.fromCharCode(b[p+33+i]);
  name=name.replace(/;\d+$/,"").replace(/\.$/,"");
- if(!name||name==="."||name===".."||name.includes("/")||name.includes("\\")||/[\x00-\x1f]/.test(name))bad("اسم ملف ISO غير آمن.");
+ if((!name&&!rootRecord)||name==="."||name===".."||name.includes("/")||name.includes("\\")||/[\x00-\x1f]/.test(name))bad("اسم ملف ISO غير آمن.");
  return {path:name,size,extent,isDirectory:(flags&2)!==0,multiExtent:(flags&0x80)!==0};
 }
 async function walk(file:File,dir:IsoFileItem,prefix:string,depth:number,volumeSectors:number,joliet:boolean,seen:Set<string>,paths:Set<string>,count:{n:number;bytes:number},out:IsoFileItem[]):Promise<void>{
@@ -53,7 +53,7 @@ async function rootOf(file:File){
   const escape=String.fromCharCode(...b.subarray(88,91));
   const level=escape==="%/@"?1:escape==="%/C"?2:escape==="%/E"?3:0;
   if(isJoliet&&!level)continue;
-  const root=parseRecord(b,156,190,isJoliet);
+  const root=parseRecord(b,156,190,isJoliet,true);
   if(!root||!root.isDirectory)return bad("سجل مجلد ISO الرئيسي غير صالح.");
   if(root.extent+Math.ceil(root.size/SECTOR)>sectors)bad("مجلد ISO الرئيسي يتجاوز حدود الصورة.");
   let volumeId="";
