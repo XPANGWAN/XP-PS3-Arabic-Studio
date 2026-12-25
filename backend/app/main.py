@@ -1,4 +1,7 @@
 import os
+import secrets
+import time
+from collections import deque
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -18,6 +21,10 @@ MAX_DISC_IMAGE_BYTES = 64 * 1024 * 1024 * 1024
 MAX_DISC_IMAGE_REQUEST = MAX_DISC_IMAGE_BYTES + 1024 * 1024
 MAX_PKG_BUILD_REQUEST = MAX_TOTAL_BYTES + 2 * 1024 * 1024
 MAX_PSARC_REBUILD_REQUEST = MAX_ARCHIVE_BYTES + 128 * 1024 * 1024 + 2 * 1024 * 1024
+XP_API_KEY = os.getenv("XP_API_KEY", "").strip()
+XP_ENVIRONMENT = os.getenv("XP_ENVIRONMENT", "development").strip().lower()
+if XP_ENVIRONMENT == "production" and not XP_API_KEY:
+    raise RuntimeError("XP_API_KEY must be configured in production")
 
 
 class RequestBodyTooLarge(Exception):
@@ -153,12 +160,62 @@ class MaxBodySizeMiddleware:
         await send({"type": "http.response.body", "body": payload})
 
 
+class ApiKeyMiddleware:
+    def __init__(self, app):
+        self.app = app
+        self.api_key = XP_API_KEY
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") == "http" and scope.get("path") != "/health" and self.api_key:
+            authorization = next(
+                (value.decode("latin1") for key, value in scope.get("headers", []) if key.lower() == b"authorization"),
+                "",
+            )
+            if not secrets.compare_digest(authorization, "Bearer " + self.api_key):
+                payload = b'{"detail":"A valid API key is required"}'
+                await send({"type": "http.response.start", "status": 401, "headers": [
+                    (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())
+                ]})
+                await send({"type": "http.response.body", "body": payload})
+                return
+        await self.app(scope, receive, send)
+
+
+class RateLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+        self.hits: dict[str, deque[float]] = {}
+
+    async def __call__(self, scope, receive, send):
+        if XP_ENVIRONMENT == "production" and scope.get("type") == "http" and scope.get("path") != "/health":
+            client = scope.get("client") or ("unknown", 0)
+            ip = str(client[0])
+            now = time.monotonic()
+            window = self.hits.setdefault(ip, deque())
+            while window and now - window[0] >= 60:
+                window.popleft()
+            if len(window) >= 12:
+                payload = b'{"detail":"Rate limit exceeded; retry in one minute"}'
+                await send({"type": "http.response.start", "status": 429, "headers": [
+                    (b"content-type", b"application/json"), (b"retry-after", b"60"),
+                    (b"content-length", str(len(payload)).encode())
+                ]})
+                await send({"type": "http.response.body", "body": payload})
+                return
+            window.append(now)
+            if len(self.hits) > 2048:
+                self.hits = {key: values for key, values in self.hits.items() if values and now - values[-1] < 60}
+        await self.app(scope, receive, send)
+
+
 app = FastAPI(
     title="XP PS3 Arabic Studio API",
     version="0.2.0",
     description="Bounded PS3 file inspection, limited UDF extraction, and debug GameData patch packaging. No retail PKG signing or ISO rewriting.",
 )
 app.add_middleware(MaxBodySizeMiddleware, max_bytes=MAX_REQUEST_BODY)
+app.add_middleware(ApiKeyMiddleware)
+app.add_middleware(RateLimitMiddleware)
 
 
 class Capability(BaseModel):
@@ -182,7 +239,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
