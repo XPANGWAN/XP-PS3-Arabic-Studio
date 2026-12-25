@@ -10,12 +10,14 @@ from pydantic import BaseModel, Field
 from .sfo import SFOFormatError, decode_sfo_base64, parse_sfo
 from .iso_inspect import DiscImageError, extract_disc_file, inspect_disc_image as inspect_disc_image_stream
 from .pkg_builder import MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, PkgBuildError, build_debug_game_data_patch_pkg
+from .psarc import MAX_ARCHIVE_BYTES, MAX_ENTRY_BYTES, PsarcError, extract_psarc_file, inspect_psarc, rebuild_psarc
 
 MAX_REQUEST_BODY = 6 * 1024 * 1024
 MAX_SFO_BASE64_LENGTH = ((4 * 1024 * 1024 + 2) // 3) * 4
 MAX_DISC_IMAGE_BYTES = 64 * 1024 * 1024 * 1024
 MAX_DISC_IMAGE_REQUEST = MAX_DISC_IMAGE_BYTES + 1024 * 1024
 MAX_PKG_BUILD_REQUEST = MAX_TOTAL_BYTES + 2 * 1024 * 1024
+MAX_PSARC_REBUILD_REQUEST = MAX_ARCHIVE_BYTES + 128 * 1024 * 1024 + 2 * 1024 * 1024
 
 
 class RequestBodyTooLarge(Exception):
@@ -36,11 +38,13 @@ class MaxBodySizeMiddleware:
 
         special_path = scope.get("path")
         if scope.get("method") == "POST" and special_path in {
-            "/api/v1/inspect-disc-image", "/api/v1/extract-disc-file", "/api/v1/build-translation-pkg"
+            "/api/v1/inspect-disc-image", "/api/v1/extract-disc-file", "/api/v1/build-translation-pkg",
+            "/api/v1/inspect-psarc", "/api/v1/extract-psarc-file", "/api/v1/rebuild-psarc"
         }:
             is_pkg_build = special_path == "/api/v1/build-translation-pkg"
-            request_limit = MAX_PKG_BUILD_REQUEST if is_pkg_build else MAX_DISC_IMAGE_REQUEST
-            too_large = self._pkg_too_large if is_pkg_build else self._disc_too_large
+            is_psarc = special_path in {"/api/v1/inspect-psarc", "/api/v1/extract-psarc-file", "/api/v1/rebuild-psarc"}
+            request_limit = MAX_PKG_BUILD_REQUEST if is_pkg_build else (MAX_PSARC_REBUILD_REQUEST if special_path == "/api/v1/rebuild-psarc" else MAX_ARCHIVE_BYTES + 1024 * 1024) if is_psarc else MAX_DISC_IMAGE_REQUEST
+            too_large = self._pkg_too_large if is_pkg_build else (self._psarc_too_large if is_psarc else self._disc_too_large)
             content_length = next(
                 (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
                 None,
@@ -133,6 +137,14 @@ class MaxBodySizeMiddleware:
         await send({"type": "http.response.body", "body": payload})
 
     @staticmethod
+    async def _psarc_too_large(send):
+        payload = b'{"detail":"PSARC input exceeds the configured size limit"}'
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())
+        ]})
+        await send({"type": "http.response.body", "body": payload})
+
+    @staticmethod
     async def _bad_length(send):
         payload = b'{"detail":"Invalid Content-Length header"}'
         await send({"type": "http.response.start", "status": 400, "headers": [
@@ -160,7 +172,7 @@ CAPABILITIES = [
     Capability(id="project-workspace", status="planned", description="Persistent project storage is not configured yet"),
     Capability(id="ps3-iso-udf", status="experimental-extraction", description="Bounded UDF Type 1 regular-file extraction for recorded and embedded extents; no ISO rewriting"),
     Capability(id="param-sfo", status="ready-read-only", description="Bounds-checked read-only PARAM.SFO parsing; no writing"),
-    Capability(id="psarc-rebuild", status="not-implemented", description="No archive repacker is enabled"),
+    Capability(id="psarc-rebuild", status="experimental-zlib", description="Inspect, extract, and rebuild common unencrypted zlib PSARC archives with bounded round-trip validation"),
     Capability(id="pkg-build", status="experimental-debug-patch", description="Builds restricted debug GameData patch PKGs for installed CFW-oriented games; not retail full-game packages"),
 ]
 
@@ -271,5 +283,89 @@ async def build_translation_pkg_endpoint(
     except PkgBuildError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
+        for upload in files:
+            await upload.close()
+
+
+
+@app.post("/api/v1/inspect-psarc")
+async def inspect_psarc_endpoint(file: UploadFile = File(...)):
+    try:
+        file.file.seek(0, 2)
+        size = file.file.tell()
+        if size > MAX_ARCHIVE_BYTES:
+            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 256 MiB limit")
+        file.file.seek(0)
+        _, summary = await run_in_threadpool(inspect_psarc, file.file)
+        return summary
+    except PsarcError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
+@app.post("/api/v1/extract-psarc-file")
+async def extract_psarc_file_endpoint(
+    file: UploadFile = File(...),
+    path: str = Form(..., max_length=1024),
+):
+    try:
+        file.file.seek(0, 2)
+        size = file.file.tell()
+        if size > MAX_ARCHIVE_BYTES:
+            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 256 MiB limit")
+        file.file.seek(0)
+        payload, filename = await run_in_threadpool(extract_psarc_file, file.file, path)
+        encoded_name = quote(filename, safe="")
+        return Response(
+            content=payload,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
+        )
+    except PsarcError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
+@app.post("/api/v1/rebuild-psarc")
+async def rebuild_psarc_endpoint(
+    archive: UploadFile = File(...),
+    paths: list[str] = Form(...),
+    files: list[UploadFile] = File(...),
+):
+    replacements: list[tuple[str, bytes]] = []
+    total_bytes = 0
+    try:
+        archive.file.seek(0, 2)
+        archive_size = archive.file.tell()
+        if archive_size > MAX_ARCHIVE_BYTES:
+            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 256 MiB limit")
+        archive.file.seek(0)
+        if len(paths) != len(files) or len(files) > 500:
+            raise HTTPException(status_code=422, detail="Replacement paths and files must match (maximum 500)")
+        for path, upload in zip(paths, files):
+            upload.file.seek(0, 2)
+            size = upload.file.tell()
+            if size > MAX_ENTRY_BYTES:
+                raise HTTPException(status_code=413, detail="A replacement exceeds the 64 MiB per-file limit")
+            total_bytes += size
+            if total_bytes > 128 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="Combined PSARC replacements exceed 128 MiB")
+            await upload.seek(0)
+            content = await upload.read(MAX_ENTRY_BYTES + 1)
+            if len(content) != size:
+                raise HTTPException(status_code=422, detail="A replacement file could not be read completely")
+            replacements.append((path, content))
+        payload = await run_in_threadpool(rebuild_psarc, archive.file, replacements)
+        return Response(
+            content=payload,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": 'attachment; filename="rebuilt.psarc"'},
+        )
+    except PsarcError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await archive.close()
         for upload in files:
             await upload.close()
