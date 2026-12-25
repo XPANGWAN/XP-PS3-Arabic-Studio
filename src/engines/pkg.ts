@@ -45,7 +45,8 @@ function prepare(files:Array<{path:string;data:Uint8Array}>):Entry[]{
  for(const e of entries){let parent=e.path.slice(0,e.path.lastIndexOf("/"));while(parent){dirs.add(parent);parent=parent.slice(0,parent.lastIndexOf("/"));}}
  if(dirs.size+entries.length>4096)fail("عدد إدخالات مجلدات الحزمة يتجاوز الحد.");
  const directoryEntries=[...dirs].sort().map(path=>({path,name:new TextEncoder().encode(path),data:new Uint8Array(),flags:0x80000004}));
- return [...directoryEntries,...entries.sort((a,b)=>a.path.localeCompare(b.path))];
+ const comparePath=(a:string,b:string)=>{const x=Array.from(a, ch=>ch.codePointAt(0)!);const y=Array.from(b,ch=>ch.codePointAt(0)!);for(let i=0;i<Math.min(x.length,y.length);i++){if(x[i]!==y[i])return x[i]-y[i];}return x.length-y.length;};
+ return [...directoryEntries,...entries.sort((a,b)=>comparePath(a.path,b.path))];
 }
 export async function buildDebugGameDataPatchPkg(titleId:string,files:Array<{path:string;data:Uint8Array}>):Promise<Uint8Array>{
  if(!/^[A-Z0-9]{9}$/i.test(titleId))fail("Title ID يجب أن يتكون من 9 أحرف أو أرقام.");
@@ -53,7 +54,7 @@ export async function buildDebugGameDataPatchPkg(titleId:string,files:Array<{pat
  let nameCursor=0x20*count;const nameOffsets:number[]=[],dataOffsets:number[]=[];
  for(const e of entries){nameOffsets.push(nameCursor);nameCursor+=align16(e.name.length);}
  let dataCursor=nameCursor;for(const e of entries){dataOffsets.push(dataCursor);dataCursor+=align16(e.data.length);}
- const tableLength=dataCursor;
+ const tableLength=nameCursor;
  const table=new Uint8Array(tableLength),tv=new DataView(table.buffer);
  for(let i=0;i<count;i++){
   const p=i*0x20,e=entries[i];
@@ -63,6 +64,7 @@ export async function buildDebugGameDataPatchPkg(titleId:string,files:Array<{pat
  for(const e of entries){table.set(e.name,cursor);cursor+=align16(e.name.length);}
  const dataSize=table.length+entries.reduce((n,e)=>n+align16(e.data.length),0),totalSize=dataSize+0x1a0;
  const contentId=new TextEncoder().encode("CUSTOM-"+titleId+"_00-0000000000000000");
+ if(contentId.length>0x30)fail("معرّف محتوى PKG يتجاوز مساحة الرأس.");
  const packHeader=(qa:Uint8Array,license:Uint8Array,cid:Uint8Array)=>{
   const h=new Uint8Array(0x80),v=new DataView(h.buffer);
   be(v,0,0x7f504b47,32);be(v,4,0,16);be(v,6,1,16);be(v,8,0xc0,32);be(v,12,5,32);be(v,16,0x80,32);be(v,20,count,32);be(v,24,totalSize,64);be(v,32,0x140,64);be(v,40,dataSize,64);
