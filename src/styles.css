@@ -9,3 +9,5 @@
 @media(max-width:720px){.translation-tools{width:100%;justify-content:flex-start}.translation-tools .secondary-btn{flex:1}}
 
 .api-config{display:grid;gap:8px}.api-config label{display:grid;gap:8px;font-size:11px;color:#c1c5cf}.api-config input{width:100%;max-width:560px;background:#101216;border:1px solid #343943;border-radius:8px;padding:10px;color:#e8eaf0;outline:0;font:11px Inter,sans-serif}.api-config input:focus{border-color:#777e8b}.api-config>small{color:#858b97;font-size:10px;line-height:1.7}
+
+.entry-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.entry-tools .search-box{max-width:none;flex:1;min-width:220px}.entry-tools select{height:40px;min-width:150px;padding:0 12px;background:#17191e;border:1px solid var(--line);border-radius:9px;color:#d7dae1;font:11px 'IBM Plex Sans Arabic',sans-serif;outline:0}.entry-tools select:focus{border-color:#777e8b}@media(max-width:720px){.entry-tools{align-items:stretch;flex-direction:column}.entry-tools .search-box{min-width:0;width:100%}.entry-tools select{width:100%}}

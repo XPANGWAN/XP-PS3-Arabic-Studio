@@ -33,6 +33,7 @@ const parseCsv = (input: string): string[][] => {
       row = [];
     } else field += ch;
   }
+  if (quoted) throw new Error("CSV يحتوي على علامة اقتباس غير مغلقة.");
   row.push(field);
   if (row.some(cell => cell.length)) rows.push(row);
   return rows;
@@ -94,6 +95,8 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>(loadProjects);
   const [activeId, setActiveId] = useState<string>(() => projects[0]?.id || "");
   const [query, setQuery] = useState("");
+  const [entryQuery, setEntryQuery] = useState("");
+  const [entryFilter, setEntryFilter] = useState<"all" | "missing" | "complete" | "tokens">("all");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [draftName, setDraftName] = useState("");
@@ -116,6 +119,26 @@ export default function App() {
     save(projects.map(p => p.id === active.id ? { ...p, ...patch } : p));
   };
   const filtered = useMemo(() => projects.filter(p => (p.name + " " + p.titleId).toLowerCase().includes(query.toLowerCase())), [projects, query]);
+  const translationStats = useMemo(() => {
+    const entries = active?.entries || [];
+    return {
+      total: entries.length,
+      complete: entries.filter(e => e.translated.trim().length > 0).length,
+      missing: entries.filter(e => !e.translated.trim()).length,
+      tokenIssues: entries.filter(e => !hasMatchingTokens(e.source, e.translated)).length
+    };
+  }, [active]);
+  const visibleEntries = useMemo(() => {
+    const needle = entryQuery.trim().toLocaleLowerCase();
+    return (active?.entries || []).filter(entry => {
+      const matchesQuery = !needle || (entry.source + " " + entry.translated + " " + entry.note).toLocaleLowerCase().includes(needle);
+      const matchesFilter = entryFilter === "all" ||
+        (entryFilter === "missing" && !entry.translated.trim()) ||
+        (entryFilter === "complete" && !!entry.translated.trim()) ||
+        (entryFilter === "tokens" && !hasMatchingTokens(entry.source, entry.translated));
+      return matchesQuery && matchesFilter;
+    });
+  }, [active, entryQuery, entryFilter]);
   const createProject = () => {
     const p = { ...blankProject(), name: draftName.trim() || "مشروع لعبة جديد", titleId: draftTitle.trim().toUpperCase() };
     save([p, ...projects]); setActiveId(p.id); setDraftName(""); setDraftTitle(""); setShowCreate(false); setPage("projects");
@@ -145,7 +168,8 @@ export default function App() {
   const importCsv = async (file: File) => {
     if (!active) return;
     try {
-      const rows = parseCsv(await file.text());
+      if (file.size > 20 * 1024 * 1024) throw new Error("large");
+      const rows = parseCsv((await file.text()).replace(/^\uFEFF/, ""));
       if (rows[0]?.[0]?.trim().toLowerCase() === "source") rows.shift();
       const imported = rows.filter(row => row[0]?.trim()).map(row => ({
         id: uid(), source: row[0] || "", translated: row[1] || "", note: row[2] || ""
@@ -157,9 +181,20 @@ export default function App() {
   };
   const importProject = async (file: File) => {
     try {
+      if (file.size > 10 * 1024 * 1024) throw new Error("large");
       const data = JSON.parse(await file.text()) as Project;
-      if (!data || typeof data.name !== "string" || !Array.isArray(data.entries)) throw new Error("صيغة المشروع غير صحيحة");
-      const imported = { ...data, id: uid(), entries: data.entries.map(e => ({ ...e, id: uid() })) };
+      if (!data || typeof data.name !== "string" || !Array.isArray(data.entries) ||
+          data.entries.some(e => !e || typeof e.source !== "string" || typeof e.translated !== "string")) {
+        throw new Error("صيغة المشروع غير صحيحة");
+      }
+      const imported = {
+        ...data, id: uid(),
+        titleId: typeof data.titleId === "string" ? data.titleId : "",
+        region: typeof data.region === "string" ? data.region : "غير محدد",
+        version: typeof data.version === "string" ? data.version : "1.00",
+        createdAt: typeof data.createdAt === "string" ? data.createdAt : new Date().toISOString(),
+        entries: data.entries.map(e => ({ id: uid(), source: e.source, translated: e.translated, note: typeof e.note === "string" ? e.note : "" }))
+      };
       save([imported, ...projects]); setActiveId(imported.id); setNotice("تم استيراد المشروع بنجاح");
     } catch { setNotice("تعذر استيراد الملف: تأكد أنه ملف مشروع JSON صالح"); }
   };
@@ -256,7 +291,7 @@ export default function App() {
         {page === "dashboard" && <Dashboard projects={projects} onCreate={() => setShowCreate(true)} onOpen={(id) => { setActiveId(id); setPage("projects"); }}/>}
         {page === "projects" && <section className="page-stack"><div className="section-heading"><div><h2>مشاريعك</h2><p>كل لعبة لها مساحة مستقلة وملف ترجمة خاص بها.</p></div><button className="primary-btn" onClick={() => setShowCreate(true)}><Plus size={17}/> إنشاء مشروع</button></div><div className="toolbar"><div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="ابحث باسم اللعبة أو Title ID..."/></div><label className="secondary-btn file-button"><ArrowUpFromLine size={16}/> استيراد مشروع<input type="file" accept=".json,application/json" onChange={e => e.target.files?.[0] && importProject(e.target.files[0])}/></label></div>
           {filtered.length ? <div className="project-grid">{filtered.map(p => <article className={"project-card " + (active?.id === p.id ? "selected" : "")} key={p.id}><div className="project-card-top"><div className="project-icon"><Gamepad2 size={22}/></div><span className="tag">PS3</span></div><h3>{p.name}</h3><p className="muted">{p.titleId || "لم يحدد Title ID"}</p><div className="project-meta"><span><Languages size={14}/>{p.entries.length} نص</span><span><Activity size={14}/>{p.region}</span></div><div className="card-actions"><button className="secondary-btn" onClick={() => { setActiveId(p.id); setPage("translation"); }}>فتح المشروع</button><button className="icon-btn danger" title="حذف المشروع" onClick={() => { if (confirm("حذف هذا المشروع من التخزين المحلي؟")) { const next = projects.filter(x => x.id !== p.id); save(next); if (activeId === p.id) setActiveId(next[0]?.id || ""); } }}><Trash2 size={16}/></button></div></article>)}</div> : <Empty title="لا توجد مشاريع مطابقة" text="أنشئ مشروعاً جديداً أو غيّر عبارة البحث."/>}</section>}
-        {page === "translation" && <section className="page-stack"><div className="section-heading"><div><h2>استوديو الترجمة</h2><p>أضف النص الأصلي والترجمة العربية وراجعها داخل مشروعك.</p></div>{active && <div className="translation-tools"><label className="secondary-btn file-button"><ArrowUpFromLine size={15}/> استيراد CSV<input type="file" accept=".csv,text/csv" onChange={e => e.target.files?.[0] && importCsv(e.target.files[0])}/></label><button className="secondary-btn" onClick={exportCsv}><ArrowDownToLine size={15}/> CSV</button><button className="secondary-btn" onClick={exportProject}><ArrowDownToLine size={15}/> JSON</button></div>}</div>{!active ? <Empty title="ابدأ بمشروع لعبة" text="أنشئ مشروعاً أولاً حتى تحفظ الترجمات داخله." action={() => setShowCreate(true)}/> : <><div className="active-project-strip"><div className="project-icon small"><Gamepad2 size={18}/></div><div><b>{active.name}</b><small>{active.titleId || "بدون Title ID"}</small></div><span className="tag">مساحة نشطة</span></div><div className="translation-add panel"><div className="panel-title"><div><h3>إضافة مقطع ترجمة</h3><p>تُحفظ البيانات تلقائياً في هذا المتصفح.</p></div><Sparkles size={19}/></div><div className="translation-columns"><label>النص الأصلي<textarea dir="auto" value={sourceText} onChange={e => setSourceText(e.target.value)} placeholder="أدخل النص الأصلي هنا..."/></label><label>الترجمة العربية<textarea dir="rtl" value={translatedText} onChange={e => setTranslatedText(e.target.value)} placeholder="اكتب الترجمة العربية هنا..."/></label></div><div className="panel-footer"><span className="muted">تأكد من مراجعة المتغيرات والأكواد داخل النص.</span><button className="primary-btn" disabled={!sourceText.trim()} onClick={addEntry}><Plus size={16}/> إضافة إلى المشروع</button></div></div><div className="section-heading compact-heading"><div><h2>قائمة النصوص <span className="count">{active.entries.length}</span></h2><p>عدّل الترجمة مباشرة؛ يتم الحفظ بعد كل تغيير.</p></div></div>{active.entries.length ? <div className="entry-list">{active.entries.map((entry,i) => <article className="entry-card" key={entry.id}><div className="entry-number">{String(i+1).padStart(2,"0")}</div><div className="entry-content"><div className="entry-pair"><div><small>ORIGINAL</small><p dir="auto">{entry.source}</p></div><div><small>ARABIC</small><textarea dir="rtl" value={entry.translated} onChange={e => updateEntry(entry.id,{translated:e.target.value})} placeholder="الترجمة..."/>{!hasMatchingTokens(entry.source,entry.translated) && <small className="token-warning">تحذير: المتغيرات أو الرموز لا تتطابق مع النص الأصلي.</small>}</div></div></div><button className="icon-btn danger" onClick={() => updateActive({entries: active.entries.filter(e => e.id !== entry.id)})} title="حذف المقطع"><Trash2 size={16}/></button></article>)}</div> : <Empty title="لا توجد نصوص بعد" text="ابدأ بإضافة أول مقطع من النموذج أعلاه."/>}</>}</section>}
+        {page === "translation" && <section className="page-stack"><div className="section-heading"><div><h2>استوديو الترجمة</h2><p>أضف النص الأصلي والترجمة العربية وراجعها داخل مشروعك.</p></div>{active && <div className="translation-tools"><label className="secondary-btn file-button"><ArrowUpFromLine size={15}/> استيراد CSV<input type="file" accept=".csv,text/csv" onChange={e => e.target.files?.[0] && importCsv(e.target.files[0])}/></label><button className="secondary-btn" onClick={exportCsv}><ArrowDownToLine size={15}/> CSV</button><button className="secondary-btn" onClick={exportProject}><ArrowDownToLine size={15}/> JSON</button></div>}</div>{!active ? <Empty title="ابدأ بمشروع لعبة" text="أنشئ مشروعاً أولاً حتى تحفظ الترجمات داخله." action={() => setShowCreate(true)}/> : <><div className="active-project-strip"><div className="project-icon small"><Gamepad2 size={18}/></div><div><b>{active.name}</b><small>{active.titleId || "بدون Title ID"}</small></div><span className="tag">مساحة نشطة</span></div><div className="translation-add panel"><div className="panel-title"><div><h3>إضافة مقطع ترجمة</h3><p>تُحفظ البيانات تلقائياً في هذا المتصفح.</p></div><Sparkles size={19}/></div><div className="translation-columns"><label>النص الأصلي<textarea dir="auto" value={sourceText} onChange={e => setSourceText(e.target.value)} placeholder="أدخل النص الأصلي هنا..."/></label><label>الترجمة العربية<textarea dir="rtl" value={translatedText} onChange={e => setTranslatedText(e.target.value)} placeholder="اكتب الترجمة العربية هنا..."/></label></div><div className="panel-footer"><span className="muted">تأكد من مراجعة المتغيرات والأكواد داخل النص.</span><button className="primary-btn" disabled={!sourceText.trim()} onClick={addEntry}><Plus size={16}/> إضافة إلى المشروع</button></div></div><div className="section-heading compact-heading"><div><h2>قائمة النصوص <span className="count">{translationStats.total}</span></h2><p>مكتمل: {translationStats.complete} · ناقص: {translationStats.missing} · تحذيرات الرموز: {translationStats.tokenIssues}</p></div></div>{active.entries.length > 0 && <div className="entry-tools"><div className="search-box"><Search size={16}/><input value={entryQuery} onChange={e => setEntryQuery(e.target.value)} placeholder="ابحث في النص الأصلي أو الترجمة..."/></div><select aria-label="تصفية مقاطع الترجمة" value={entryFilter} onChange={e => setEntryFilter(e.target.value as typeof entryFilter)}><option value="all">كل المقاطع</option><option value="missing">ترجمة ناقصة</option><option value="complete">مترجمة</option><option value="tokens">اختلاف الرموز</option></select></div>}{visibleEntries.length ? <div className="entry-list">{visibleEntries.map((entry,i) => <article className="entry-card" key={entry.id}><div className="entry-number">{String(active.entries.findIndex(e => e.id === entry.id)+1).padStart(2,"0")}</div><div className="entry-content"><div className="entry-pair"><div><small>ORIGINAL</small><p dir="auto">{entry.source}</p></div><div><small>ARABIC</small><textarea dir="rtl" value={entry.translated} onChange={e => updateEntry(entry.id,{translated:e.target.value})} placeholder="الترجمة..."/>{!hasMatchingTokens(entry.source,entry.translated) && <small className="token-warning">تحذير: المتغيرات أو الرموز لا تتطابق مع النص الأصلي.</small>}</div></div></div><button className="icon-btn danger" onClick={() => updateActive({entries: active.entries.filter(e => e.id !== entry.id)})} title="حذف المقطع"><Trash2 size={16}/></button></article>)}</div> : active.entries.length ? <Empty title="لا توجد نتائج" text="غيّر البحث أو التصفية لعرض مقاطع أخرى."/> : <Empty title="لا توجد نصوص بعد" text="ابدأ بإضافة أول مقطع من النموذج أعلاه."/>}</>}</section>}
         {page === "inspector" && <section className="page-stack"><div className="section-heading"><div><h2>فاحص الملفات</h2><p>فحص محلي للنصوص، وتحليل ISO وPARAM.SFO عبر محرك المعالجة عند إعداده.</p></div><span className="tag warning-tag">قراءة فقط</span></div><div className="dropzone" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f=e.dataTransfer.files[0]; if(f) void inspectFile(f); }}><input ref={fileRef} type="file" hidden onChange={e => e.target.files?.[0] && void inspectFile(e.target.files[0])}/><div className="drop-icon"><Upload size={24}/></div><h3>اختر ملفاً للفحص</h3><p>اسحب الملف إلى هنا أو اختره من جهازك.</p><button className="primary-btn" onClick={() => fileRef.current?.click()}><HardDrive size={16}/> اختيار ملف</button><small>TXT · CSV · JSON · XML · SRT · ISO · SFO · PSARC</small></div><div className="panel api-config"><label>عنوان محرك المعالجة (اختياري)<input dir="ltr" value={apiBase} onChange={e => { setApiBase(e.target.value); safeSetItem("xp-ps3-studio.api-base", e.target.value); }} placeholder="https://your-api.example.com"/></label><small>يستخدم هذا العنوان لتحليل PARAM.SFO وفحص صور ISO. يجب إعداد CORS بعنوان الموقع في الخادم؛ صور ISO تُرسل إلى الخادم للقراءة فقط.</small></div>{inspect && <div className="panel inspection-result"><div className="result-head"><div className="project-icon small"><FileText size={18}/></div><div><b>{inspect.name}</b><small>{(inspect.size/1024/1024).toFixed(2)} MB · {inspect.type}</small></div><span className="tag">نتيجة الفحص</span></div><p>{inspect.result}</p></div>}<div className="callout"><ShieldCheck size={19}/><p><b>حماية الملفات الأصلية</b><br/>الملفات النصية تُفحص محلياً. عند ضبط عنوان الخادم، تُرسل ملفات SFO وصور ISO إليه للتحليل للقراءة فقط. لا يتم تعديل الملف الأصلي أو استخراج محتويات اللعبة.</p></div></section>}
         {page === "about" && <section className="page-stack"><div className="about-hero"><div className="brand-mark large"><Gamepad2 size={30}/></div><span className="eyebrow">LOCALIZATION WORKSPACE</span><h2>XP PS3 Arabic Studio</h2><p>مساحة عمل لبناء مشاريع تعريب ألعاب PlayStation 3، مع فصل أدوات إدارة الترجمة عن محركات تحليل الملفات.</p><span className="tag">إعادة بناء — الإصدار التأسيسي 1.0</span></div><div className="feature-grid"><Feature icon={<FolderKanban/>} title="مشاريع مستقلة" text="حفظ بيانات كل لعبة وترجماتها بشكل منفصل على جهازك."/><Feature icon={<Languages/>} title="محرر ترجمة" text="إدارة النص الأصلي والترجمة العربية وتصدير بيانات المشروع."/><Feature icon={<FileJson/>} title="فحص نصوص" text="قراءة أولية والتحقق من بنية JSON وXML والنصوص."/><Feature icon={<ShieldCheck/>} title="شفافية الدعم" text="نوضح بوضوح ما هو متاح وما يحتاج إلى محرك واختبارات إضافية." /></div><div className="callout"><BookOpen size={19}/><p>هذه النسخة هي أساس الواجهة وإدارة الترجمة. استخراج ISO وقراءة UDF وإعادة بناء PSARC أو PKG ليست ميزات مكتملة هنا، وستضاف فقط بعد تنفيذ واختبار محركاتها.</p></div></section>}
       </div>
