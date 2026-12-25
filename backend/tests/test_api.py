@@ -48,7 +48,7 @@ class ApiTests(unittest.TestCase):
             files={"files": ("menu.txt", b"Arabic", "application/octet-stream")},
         )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.content[:4], b"\\x7fPKG")
+        self.assertEqual(response.content[:4], bytes((0x7f, 0x50, 0x4b, 0x47)))
         self.assertIn(b"CUSTOM-BLES12345_00-", response.content[0x30:0x60])
 
     def test_build_translation_pkg_rejects_unsafe_path(self):
