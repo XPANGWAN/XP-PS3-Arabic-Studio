@@ -72,7 +72,7 @@ def make_root_file_entry(directory_length):
     return bytes(block)
 
 
-def make_file_identifier_descriptor(name="GAME", characteristics=0, icb_location=5):
+def make_file_identifier_descriptor(name="GAME", characteristics=0, icb_location=5, tag_location=4):
     identifier = bytes((8,)) + name.encode("latin-1")
     descriptor_length = 38 + len(identifier)
     aligned_length = (descriptor_length + 3) & ~3
@@ -83,18 +83,20 @@ def make_file_identifier_descriptor(name="GAME", characteristics=0, icb_location
     struct.pack_into("<IIH", block, 20, SECTOR_SIZE, icb_location, 0)
     struct.pack_into("<H", block, 36, 0)
     block[38:38 + len(identifier)] = identifier
-    set_tag(block, 257, 4, descriptor_length - 16)
+    set_tag(block, 257, tag_location, descriptor_length - 16)
     return bytes(block[:aligned_length])
 
 
 def make_child_directory_file_entry():
     block = bytearray(SECTOR_SIZE)
+    embedded_fid = make_file_identifier_descriptor("SELF", 2, 5, 5)
     block[25] = 4
     struct.pack_into("<H", block, 30, 3)  # Embedded allocation descriptors
-    struct.pack_into("<Q", block, 56, 0)
+    struct.pack_into("<Q", block, 56, len(embedded_fid))
     struct.pack_into("<I", block, 168, 0)
-    struct.pack_into("<I", block, 172, 0)
-    set_tag(block, 261, 5, 160)
+    struct.pack_into("<I", block, 172, len(embedded_fid))
+    block[176:176 + len(embedded_fid)] = embedded_fid
+    set_tag(block, 261, 5, 160 + len(embedded_fid))
     return bytes(block)
 
 
@@ -159,6 +161,7 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 5)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["name"], "SUBDIR")
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["children"], [])
+        self.assertTrue(any("loop detected" in warning for warning in udf["root_directory_file_entry"]["directory_entries"][1]["child_warnings"]))
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
