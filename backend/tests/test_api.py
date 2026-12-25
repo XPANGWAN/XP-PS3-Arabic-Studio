@@ -53,10 +53,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         items = {item["id"]: item["status"] for item in response.json()}
         self.assertEqual(items["health"], "ready")
-        self.assertEqual(items["ps3-iso-udf"], "experimental-read-only")
+        self.assertEqual(items["ps3-iso-udf"], "experimental-extraction")
         self.assertEqual(items["param-sfo"], "ready-read-only")
         self.assertEqual(items["psarc-rebuild"], "not-implemented")
         self.assertEqual(items["pkg-build"], "not-implemented")
+        self.assertEqual(items["psarc-rebuild"], "not-implemented")
 
 
 if __name__ == "__main__":

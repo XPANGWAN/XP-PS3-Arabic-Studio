@@ -759,3 +759,118 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
                     root_entry["directory_warnings"] = directory_warnings
                     root_entry.pop("_embedded_data", None)
     return result
+
+
+
+MAX_EXTRACTED_FILE_BYTES = 32 * 1024 * 1024
+
+
+def extract_disc_file(stream: BinaryIO, requested_path: str, max_bytes: int = MAX_EXTRACTED_FILE_BYTES) -> tuple[bytes, str]:
+    """Extract one recorded regular file from a supported UDF Type 1 filesystem.
+
+    Only recorded and embedded allocation data is supported. Continuation,
+    sparse, unrecorded, virtual, and metadata partition extents are rejected.
+    """
+    if not isinstance(requested_path, str) or not requested_path or len(requested_path) > 1024:
+        raise DiscImageError("A relative file path of at most 1024 characters is required")
+    if "\\" in requested_path or requested_path.startswith("/"):
+        raise DiscImageError("Absolute paths and backslash separators are not accepted")
+    parts = requested_path.split("/")
+    if any(not part or part in (".", "..") or len(part) > 255 for part in parts):
+        raise DiscImageError("The requested path contains an invalid component")
+    if max_bytes <= 0 or max_bytes > MAX_EXTRACTED_FILE_BYTES:
+        raise DiscImageError("Extraction limit is outside the supported 32 MiB maximum")
+
+    inspection = inspect_disc_image(stream)
+    udf = inspection.get("udf", {})
+    if not udf.get("detected") or not udf.get("anchor_found"):
+        raise DiscImageError("A supported UDF filesystem was not detected")
+    fsd = udf.get("file_set_descriptor", {})
+    root = udf.get("root_directory_file_entry", {})
+    logical_volumes = udf.get("logical_volume_descriptors", [])
+    partitions = udf.get("partition_descriptors", [])
+    if fsd.get("status") != "parsed" or root.get("status") != "parsed" or not logical_volumes:
+        raise DiscImageError("The UDF file system root could not be resolved")
+    logical_volume = logical_volumes[0]
+    if logical_volume.get("logical_block_size") != SECTOR_SIZE:
+        raise DiscImageError("Only 2048-byte UDF logical blocks are supported")
+
+    entries = root.get("directory_entries", [])
+    selected = None
+    for index, component in enumerate(parts):
+        selected = next(
+            (item for item in entries if item.get("name") == component
+             and not item.get("is_deleted") and not item.get("is_parent")),
+            None,
+        )
+        if selected is None:
+            raise DiscImageError("The requested file path was not found")
+        if index < len(parts) - 1:
+            if not selected.get("is_directory"):
+                raise DiscImageError("A path component is not a directory")
+            entries = selected.get("children", [])
+    if selected is None or selected.get("is_directory"):
+        raise DiscImageError("The requested path must identify a regular file")
+    if selected.get("child_file_entry_status") != "parsed":
+        raise DiscImageError("The selected file entry is invalid or unsupported")
+
+    file_entry = _inspect_root_file_entry(
+        stream, inspection["complete_sectors"], logical_volume, partitions, selected["icb"]
+    )
+    if file_entry.get("status") != "parsed" or file_entry.get("file_type") != 5:
+        raise DiscImageError("The selected UDF entry is not a supported regular file")
+    information_length = file_entry.get("information_length", 0)
+    if information_length > max_bytes:
+        raise DiscImageError("The selected file exceeds the 32 MiB extraction limit")
+    if file_entry.get("allocation_descriptor_type") == 3:
+        data = file_entry.get("_embedded_data", b"")
+        if len(data) != information_length:
+            raise DiscImageError("Embedded file data length does not match its file entry")
+        return data, parts[-1]
+    if file_entry.get("allocation_descriptor_type") not in (0, 1, 2):
+        raise DiscImageError("The selected file uses an unsupported allocation descriptor format")
+
+    output = bytearray()
+    remaining = information_length
+    maps = logical_volume.get("partition_maps", [])
+    total_sectors = inspection["complete_sectors"]
+    for descriptor in file_entry.get("allocation_descriptors", []):
+        if remaining <= 0:
+            break
+        if descriptor.get("extent_type") != 0:
+            raise DiscImageError("Sparse, unrecorded, or continuation extents are not supported")
+        map_index = descriptor.get("partition_reference", -1)
+        if map_index < 0 or map_index >= len(maps):
+            raise DiscImageError("A file extent references a missing partition map")
+        partition_map = maps[map_index]
+        if partition_map.get("kind") != "type-1-physical":
+            raise DiscImageError("Only Type 1 physical UDF partition maps are supported")
+        partition_number = partition_map.get("partition_number")
+        partition = next((item for item in partitions if item.get("partition_number") == partition_number), None)
+        if partition is None:
+            raise DiscImageError("A file extent references an unresolved partition")
+        if descriptor.get("type") == "extended":
+            available = descriptor.get("recorded_length_bytes", 0)
+            if descriptor.get("information_length_bytes", 0) > available:
+                raise DiscImageError("An extended allocation descriptor has inconsistent recorded lengths")
+        else:
+            available = descriptor.get("length_bytes", 0)
+        length = min(available, remaining)
+        if length <= 0:
+            continue
+        location = descriptor.get("location_block", -1)
+        blocks = math.ceil(length / SECTOR_SIZE)
+        if location < 0 or location + blocks > partition["partition_length_sectors"]:
+            raise DiscImageError("A file extent crosses its UDF partition boundary")
+        physical_sector = partition["partition_start_sector"] + location
+        if physical_sector < 0 or physical_sector + blocks > total_sectors:
+            raise DiscImageError("A file extent points outside the uploaded image")
+        stream.seek(physical_sector * SECTOR_SIZE)
+        chunk = stream.read(length)
+        if len(chunk) != length:
+            raise DiscImageError("A file extent could not be read completely")
+        output.extend(chunk)
+        remaining -= length
+    if remaining:
+        raise DiscImageError("Recorded file extents do not cover the declared file length")
+    return bytes(output), parts[-1]

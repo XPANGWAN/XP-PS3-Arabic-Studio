@@ -263,3 +263,25 @@ class DiscImageInspectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_extracts_embedded_udf_regular_file(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = make_udf_anchor()
+        for index, tag_id in enumerate((1, 5, 6, 8)):
+            sector = 300 + index
+            image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
+        image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
+        directory_data = make_file_identifier_descriptor("HELLO.TXT", 0, 6)
+        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry(len(directory_data))
+        image[404 * SECTOR_SIZE:404 * SECTOR_SIZE + len(directory_data)] = directory_data
+        image[406 * SECTOR_SIZE:407 * SECTOR_SIZE] = make_regular_file_entry()
+        from app.iso_inspect import extract_disc_file
+        payload, filename = extract_disc_file(io.BytesIO(image), "HELLO.TXT")
+        self.assertEqual(payload, b"DATA")
+        self.assertEqual(filename, "HELLO.TXT")
+
+    def test_extract_rejects_parent_path_components(self):
+        from app.iso_inspect import extract_disc_file
+        with self.assertRaises(DiscImageError):
+            extract_disc_file(io.BytesIO(bytes(SECTOR_SIZE * 600)), "../outside.txt")

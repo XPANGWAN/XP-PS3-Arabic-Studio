@@ -1,11 +1,14 @@
 import os
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
+from urllib.parse import quote
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from .sfo import SFOFormatError, decode_sfo_base64, parse_sfo
-from .iso_inspect import DiscImageError, inspect_disc_image as inspect_disc_image_stream
+from .iso_inspect import DiscImageError, extract_disc_file, inspect_disc_image as inspect_disc_image_stream
 
 MAX_REQUEST_BODY = 6 * 1024 * 1024
 MAX_SFO_BASE64_LENGTH = ((4 * 1024 * 1024 + 2) // 3) * 4
@@ -29,7 +32,7 @@ class MaxBodySizeMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if scope.get("path") == "/api/v1/inspect-disc-image" and scope.get("method") == "POST":
+        if scope.get("path") in {"/api/v1/inspect-disc-image", "/api/v1/extract-disc-file"} and scope.get("method") == "POST":
             content_length = next(
                 (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
                 None,
@@ -139,7 +142,7 @@ class Capability(BaseModel):
 CAPABILITIES = [
     Capability(id="health", status="ready", description="API health endpoint"),
     Capability(id="project-workspace", status="planned", description="Persistent project storage is not configured yet"),
-    Capability(id="ps3-iso-udf", status="experimental-read-only", description="Read-only ISO/UDF metadata and bounded directory listing; no file extraction or rewriting"),
+    Capability(id="ps3-iso-udf", status="experimental-extraction", description="Bounded UDF Type 1 regular-file extraction for recorded and embedded extents; no ISO rewriting"),
     Capability(id="param-sfo", status="ready-read-only", description="Bounds-checked read-only PARAM.SFO parsing; no writing"),
     Capability(id="psarc-rebuild", status="not-implemented", description="No archive repacker is enabled"),
     Capability(id="pkg-build", status="not-implemented", description="Package building is intentionally unavailable"),
@@ -187,6 +190,31 @@ async def inspect_disc_image_endpoint(file: UploadFile = File(...)):
             raise HTTPException(status_code=413, detail="Disc image upload exceeds the 64 GiB safety limit")
         file.file.seek(0)
         return {"format": "ISO-9660/UDF", **inspect_disc_image_stream(file.file)}
+    except DiscImageError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+
+
+@app.post("/api/v1/extract-disc-file")
+async def extract_disc_file_endpoint(
+    file: UploadFile = File(...),
+    path: str = Form(..., max_length=1024),
+):
+    try:
+        file.file.seek(0, 2)
+        upload_size = file.file.tell()
+        if upload_size > MAX_DISC_IMAGE_BYTES:
+            raise HTTPException(status_code=413, detail="Disc image upload exceeds the 64 GiB safety limit")
+        file.file.seek(0)
+        payload, filename = await run_in_threadpool(extract_disc_file, file.file, path)
+        encoded_name = quote(filename, safe="")
+        return Response(
+            content=payload,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f"attachment; filename*=UTF-8''{encoded_name}"},
+        )
     except DiscImageError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:

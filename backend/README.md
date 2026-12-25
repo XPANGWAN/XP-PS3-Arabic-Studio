@@ -16,7 +16,8 @@ uvicorn app.main:app --reload
 - `GET /health`
 - `GET /api/v1/capabilities`
 - `POST /api/v1/inspect-sfo` — JSON body with `content_base64`; read-only PARAM.SFO parser, maximum 4 MiB decoded file.
-- `POST /api/v1/inspect-disc-image` — multipart upload using field `file`; streaming, read-only ISO/UDF inspection with a 64 GiB upload limit. No file extraction or rewriting.
+- `POST /api/v1/inspect-disc-image` — multipart upload using field `file`; bounded ISO/UDF metadata and directory inspection.
+- `POST /api/v1/extract-disc-file` — multipart fields `file` (disc image) and `path` (relative UDF path); extracts one regular file up to 32 MiB and returns it as a download. Disc-image upload limit is 64 GiB.
 - JSON request bodies are capped at 6 MiB before parsing. Disc-image uploads use a separate streaming limit and are not buffered in memory by the request-size middleware.
 - CORS is deny-by-default. Set `XP_ALLOWED_ORIGINS` to exact comma-separated frontend origins.
 
@@ -35,9 +36,9 @@ uvicorn app.main:app --reload
 9. Reads child File Entry / Extended File Entry metadata, including file type and information length.
 10. Traverses child directories with an eight-level depth limit, a visited-ICB loop guard, and a 10,000-entry global budget.
 
-This is **not** yet a complete UDF 2.50 filesystem reader. It does not extract file contents, decrypt content, or modify an image. FSD, ICB, and directory extent resolution currently support only 2048-byte logical blocks and Type 1 physical partition maps. Directory data is capped at 4 MiB, recursion at eight levels, and total FID records at 10,000. Non-recorded and continuation extents are not yet followed. Synthetic tests cover descriptor parsing, partition mapping, FSD/root ICB resolution, FID names, child file metadata, and loop protection. Compatibility with real PS3 retail images remains unverified until tested with lawful user-owned samples.
+This is **not** yet a complete UDF 2.50 filesystem reader. The single-file extraction endpoint supports only regular files with embedded data or recorded extents resolved through Type 1 physical partition maps. It rejects sparse, unrecorded, continuation, virtual, and metadata partition extents. It does not decrypt content or modify an image. FSD, ICB, and directory extent resolution currently support only 2048-byte logical blocks and Type 1 physical partition maps. Directory data is capped at 4 MiB, recursion at eight levels, and total FID records at 10,000. Non-recorded and continuation extents are not yet followed. Synthetic tests cover descriptor parsing, partition mapping, FSD/root ICB resolution, FID names, child file metadata, and loop protection. Compatibility with real PS3 retail images remains unverified until tested with lawful user-owned samples.
 
-The parser accepts a seekable binary stream and reads only the sectors it needs; it does not load the entire ISO into memory.
+The parser accepts a seekable binary stream and reads only the sectors it needs; it does not load the entire ISO into memory. Extraction is capped at 32 MiB per file and validates every extent against both partition and image boundaries.
 
 ## Security before public hosting
 
