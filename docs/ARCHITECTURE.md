@@ -3,7 +3,7 @@
 ## Layers
 
 - `src/`: React web interface and local project workflow.
-- `backend/app/`: FastAPI service foundation.
+- `backend/app/`: FastAPI service, bounded UDF extraction, and restricted debug GameData patch-PKG writer.
 - Future `engines/`: isolated format adapters (ISO/UDF, SFO, PSARC, text resources, fonts).
 - `backend/tests/`: API contract tests.
 - `.github/workflows/`: frontend build and backend test automation.
@@ -14,7 +14,7 @@ The first milestone stores projects in browser localStorage. This is device-loca
 
 ## Processing contract
 
-The frontend must not infer that a format is supported from its filename extension. A backend capability is considered ready only when an implemented adapter and its tests demonstrate the advertised operation. Long-running file operations will later use queued jobs with bounded storage, progress reporting, cancellation and cleanup.
+The frontend must not infer that a format is supported from its filename extension. A backend capability is considered ready only when an implemented adapter and its tests demonstrate the advertised operation. Long-running file operations use bounded uploads and thread-pool execution; production hosting still needs queued jobs, progress reporting, cancellation, cleanup, authentication and quotas.
 
 ## Safety
 
