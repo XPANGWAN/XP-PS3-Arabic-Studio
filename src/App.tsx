@@ -220,12 +220,12 @@ export default function App() {
   const importResources = async (files: FileList | null) => {
     if (!active || !files?.length) return;
     const existing = active.resources || [];
-    let totalBytes = existing.reduce((sum, item) => sum + new Blob([item.content]).size, 0);
+    let totalBytes = existing.reduce((sum, item) => sum + encodeTextBytes(item).byteLength, 0);
     const added: GameResource[] = [];
     const rejected: string[] = [];
     for (const file of Array.from(files)) {
       const lower = file.name.toLowerCase();
-      const supported = /\\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/.test(lower);
+      const supported = /\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/.test(lower);
       if (!supported || file.size > 1024 * 1024 || totalBytes + file.size > 4 * 1024 * 1024) {
         rejected.push(file.name);
         continue;
@@ -242,7 +242,7 @@ export default function App() {
     } else {
       setNotice("لم تتم إضافة ملفات. الصيغ النصية فقط، والحد 1 MiB لكل ملف و4 MiB للمشروع.");
     }
-    if (rejected.length) setNotice((added.length ? "أضيفت " + added.length + " ملفات. " : "") + "تم تخطي " + rejected.length + " ملفات بسبب الصيغة أو حدود الحجم.");
+    if (rejected.length) setNotice((added.length ? "أضيفت " + added.length + " ملفات. " : "") + "تم تخطي " + rejected.length + " ملفات بسبب الصيغة أو الترميز غير المدعوم أو حدود الحجم.");
   };
   const updateResource = (id: string, content: string) => {
     if (!active) return;
@@ -280,6 +280,7 @@ export default function App() {
         region: typeof data.region === "string" ? data.region : "غير محدد",
         version: typeof data.version === "string" ? data.version : "1.00",
         createdAt: typeof data.createdAt === "string" ? data.createdAt : new Date().toISOString(),
+        resources: Array.isArray(data.resources) ? data.resources.filter(resource => !!resource && typeof resource.path === "string" && typeof resource.content === "string").slice(0, 500).map(resource => ({ id: uid(), path: resource.path, content: resource.content, encoding: ["utf-8","utf-16le","utf-16be"].includes(resource.encoding || "") ? resource.encoding : "utf-8", bom: resource.bom === true })) : [],
         entries: data.entries.map(e => ({ id: uid(), source: e.source, translated: e.translated, note: typeof e.note === "string" ? e.note : "" }))
       };
       save([imported, ...projects]); setActiveId(imported.id); setNotice("تم استيراد المشروع بنجاح");
