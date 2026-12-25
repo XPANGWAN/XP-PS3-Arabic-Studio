@@ -63,7 +63,7 @@ const isPkgResourcePath = (value: string): boolean => {
   const filename = (parts[parts.length - 1] || "").toLowerCase();
   return parts.length >= 2 && parts[0].toLowerCase() === "usrdir" &&
     parts.every(part => !!part && part !== "." && part !== ".." && !part.includes(String.fromCharCode(92))) &&
-    filename !== "eboot.bin" && !/\.(self|sprx|edat|rap|rif|pkg|iso)$/i.test(filename);
+    filename !== "eboot.bin" && !/\.(self|sprx|edat|rap|rif|pkg|iso|elf|dll|so)$/i.test(filename);
 };
 type Project = {
   id: string; name: string; titleId: string; region: string; version: string;
