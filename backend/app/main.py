@@ -9,11 +9,13 @@ from pydantic import BaseModel, Field
 
 from .sfo import SFOFormatError, decode_sfo_base64, parse_sfo
 from .iso_inspect import DiscImageError, extract_disc_file, inspect_disc_image as inspect_disc_image_stream
+from .pkg_builder import MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES, PkgBuildError, build_debug_game_data_patch_pkg
 
 MAX_REQUEST_BODY = 6 * 1024 * 1024
 MAX_SFO_BASE64_LENGTH = ((4 * 1024 * 1024 + 2) // 3) * 4
 MAX_DISC_IMAGE_BYTES = 64 * 1024 * 1024 * 1024
 MAX_DISC_IMAGE_REQUEST = MAX_DISC_IMAGE_BYTES + 1024 * 1024
+MAX_PKG_BUILD_REQUEST = MAX_TOTAL_BYTES + 2 * 1024 * 1024
 
 
 class RequestBodyTooLarge(Exception):
@@ -32,15 +34,21 @@ class MaxBodySizeMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if scope.get("path") in {"/api/v1/inspect-disc-image", "/api/v1/extract-disc-file"} and scope.get("method") == "POST":
+        special_path = scope.get("path")
+        if scope.get("method") == "POST" and special_path in {
+            "/api/v1/inspect-disc-image", "/api/v1/extract-disc-file", "/api/v1/build-translation-pkg"
+        }:
+            is_pkg_build = special_path == "/api/v1/build-translation-pkg"
+            request_limit = MAX_PKG_BUILD_REQUEST if is_pkg_build else MAX_DISC_IMAGE_REQUEST
+            too_large = self._pkg_too_large if is_pkg_build else self._disc_too_large
             content_length = next(
                 (value for key, value in scope.get("headers", []) if key.lower() == b"content-length"),
                 None,
             )
             if content_length:
                 try:
-                    if int(content_length) > MAX_DISC_IMAGE_REQUEST:
-                        await self._disc_too_large(send)
+                    if int(content_length) > request_limit:
+                        await too_large(send)
                         return
                 except ValueError:
                     await self._bad_length(send)
@@ -52,14 +60,14 @@ class MaxBodySizeMiddleware:
                 message = await receive()
                 if message["type"] == "http.request":
                     received += len(message.get("body", b""))
-                    if received > MAX_DISC_IMAGE_REQUEST:
+                    if received > request_limit:
                         raise RequestBodyTooLarge()
                 return message
 
             try:
                 await self.app(scope, limited_receive, send)
             except RequestBodyTooLarge:
-                await self._disc_too_large(send)
+                await too_large(send)
             return
 
         content_length = next(
@@ -117,6 +125,14 @@ class MaxBodySizeMiddleware:
         await send({"type": "http.response.body", "body": payload})
 
     @staticmethod
+    async def _pkg_too_large(send):
+        payload = b'{"detail":"Package input exceeds the 128 MiB safety limit"}'
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"), (b"content-length", str(len(payload)).encode())
+        ]})
+        await send({"type": "http.response.body", "body": payload})
+
+    @staticmethod
     async def _bad_length(send):
         payload = b'{"detail":"Invalid Content-Length header"}'
         await send({"type": "http.response.start", "status": 400, "headers": [
@@ -145,7 +161,7 @@ CAPABILITIES = [
     Capability(id="ps3-iso-udf", status="experimental-extraction", description="Bounded UDF Type 1 regular-file extraction for recorded and embedded extents; no ISO rewriting"),
     Capability(id="param-sfo", status="ready-read-only", description="Bounds-checked read-only PARAM.SFO parsing; no writing"),
     Capability(id="psarc-rebuild", status="not-implemented", description="No archive repacker is enabled"),
-    Capability(id="pkg-build", status="not-implemented", description="Package building is intentionally unavailable"),
+    Capability(id="pkg-build", status="experimental-debug-patch", description="Builds restricted debug GameData patch PKGs for installed CFW-oriented games; not retail full-game packages"),
 ]
 
 allowed_origins = [origin.strip() for origin in os.getenv("XP_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
@@ -219,3 +235,41 @@ async def extract_disc_file_endpoint(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     finally:
         await file.close()
+
+
+
+@app.post("/api/v1/build-translation-pkg")
+async def build_translation_pkg_endpoint(
+    title_id: str = Form(..., max_length=9),
+    paths: list[str] = Form(...),
+    files: list[UploadFile] = File(...),
+):
+    resources: list[tuple[str, bytes]] = []
+    total_bytes = 0
+    try:
+        if len(files) != len(paths) or not files or len(files) > MAX_FILES:
+            raise HTTPException(status_code=422, detail=f"Provide matching paths and 1 to {MAX_FILES} files")
+        for path, upload in zip(paths, files):
+            upload.file.seek(0, 2)
+            size = upload.file.tell()
+            if size > MAX_FILE_BYTES:
+                raise HTTPException(status_code=413, detail="A patch file exceeds the 32 MiB per-file limit")
+            total_bytes += size
+            if total_bytes > MAX_TOTAL_BYTES:
+                raise HTTPException(status_code=413, detail="Combined patch data exceeds the 128 MiB limit")
+            upload.file.seek(0)
+            content = upload.file.read(MAX_FILE_BYTES + 1)
+            if len(content) != size:
+                raise HTTPException(status_code=422, detail="A patch file could not be read completely")
+            resources.append((path, content))
+        payload = await run_in_threadpool(build_debug_game_data_patch_pkg, title_id, resources)
+        return Response(
+            content=payload,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="{title_id.upper()}-ARABIC-PATCH.pkg"'},
+        )
+    except PkgBuildError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    finally:
+        for upload in files:
+            await upload.close()

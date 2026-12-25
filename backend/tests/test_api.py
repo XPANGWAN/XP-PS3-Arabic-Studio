@@ -41,6 +41,24 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.json()["sector_size"], sector_size)
         self.assertTrue(response.json()["iso9660_detected"])
 
+    def test_build_translation_pkg_endpoint_returns_debug_pkg(self):
+        response = self.client.post(
+            "/api/v1/build-translation-pkg",
+            data={"title_id": "BLES12345", "paths": ["PS3_GAME/USRDIR/text/menu.txt"]},
+            files={"files": ("menu.txt", b"Arabic", "application/octet-stream")},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content[:4], b"\\x7fPKG")
+        self.assertIn(b"CUSTOM-BLES12345_00-", response.content[0x30:0x60])
+
+    def test_build_translation_pkg_rejects_unsafe_path(self):
+        response = self.client.post(
+            "/api/v1/build-translation-pkg",
+            data={"title_id": "BLES12345", "paths": ["USRDIR/../../outside.txt"]},
+            files={"files": ("outside.txt", b"x", "application/octet-stream")},
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_extract_endpoint_rejects_image_without_supported_udf(self):
         response = self.client.post(
             "/api/v1/extract-disc-file",
@@ -65,7 +83,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(items["ps3-iso-udf"], "experimental-extraction")
         self.assertEqual(items["param-sfo"], "ready-read-only")
         self.assertEqual(items["psarc-rebuild"], "not-implemented")
-        self.assertEqual(items["pkg-build"], "not-implemented")
+        self.assertEqual(items["pkg-build"], "experimental-debug-patch")
         self.assertEqual(items["psarc-rebuild"], "not-implemented")
 
 
