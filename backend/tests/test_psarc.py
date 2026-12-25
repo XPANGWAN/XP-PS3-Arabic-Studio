@@ -51,6 +51,21 @@ class PsarcTests(unittest.TestCase):
 
 
 
+
+    def test_inspect_rejects_oversized_stored_block_table_entry(self):
+        archive = bytearray(build_psarc([
+            ("USRDIR/a.bin", bytes(range(256)) * 4),
+        ], block_size=1024))
+        # Two TOC records (manifest + file), followed by 16-bit block sizes.
+        block_table_start = 32 + 2 * 30
+        file_first_block = int.from_bytes(archive[32 + 30 + 16:32 + 30 + 20], "big")
+        self.assertEqual(file_first_block, 1)
+        archive[block_table_start + file_first_block * 2:block_table_start + file_first_block * 2 + 2] = (3000).to_bytes(2, "big")
+        archive.extend(bytes(3000))
+        with self.assertRaises(PsarcError):
+            inspect_psarc(io.BytesIO(archive))
+
+
     def test_rejects_zlib_stream_that_expands_beyond_declared_block(self):
         import zlib
         archive = bytearray(build_psarc([("USRDIR/a.bin", b"A" * 1024)], block_size=1024))

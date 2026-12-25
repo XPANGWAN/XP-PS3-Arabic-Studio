@@ -174,6 +174,8 @@ def inspect_psarc(stream: BinaryIO) -> tuple[PsarcInfo, list[dict]]:
     raw_entries = _read_at(stream, 32, entry_count * entry_size, archive_size)
     raw_sizes = _read_at(stream, entries_end, block_count * 2, archive_size)
     block_sizes = tuple(struct.unpack_from(">H", raw_sizes, index * 2)[0] for index in range(block_count))
+    if any(value and value > block_size + 1024 for value in block_sizes):
+        raise PsarcError("PSARC block-size table contains an oversized stored block")
 
     parsed: list[tuple[bytes, int, int, int, int]] = []
     intervals: list[tuple[int, int]] = []
