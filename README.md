@@ -37,6 +37,10 @@ uvicorn app.main:app --reload
 
 The API runs separately from GitHub Pages. It exposes `/health`, `/api/v1/capabilities`, `POST /api/v1/inspect-sfo`, `POST /api/v1/inspect-disc-image`, `POST /api/v1/extract-disc-file`, and `POST /api/v1/build-translation-pkg`, `POST /api/v1/inspect-psarc`, `POST /api/v1/extract-psarc-file`, and `POST /api/v1/rebuild-psarc`. Single-file extraction is capped at 32 MiB; the disc-image upload limit is 64 GiB. Patch-package input is capped at 128 MiB total. Set `XP_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins; CORS is deny-by-default. The backend includes API-key authentication (`XP_API_KEY`), production startup checks, and a basic per-IP rate limit. A Dockerfile and `render.yaml` blueprint are included for hosting; the service is **not deployed automatically** by GitHub Pages. To connect it, deploy the Render blueprint, copy the generated `XP_API_KEY` and service URL into the website’s “فاحص الملفات” settings, and keep `XP_ALLOWED_ORIGINS` set to the exact site origin. Review hosting memory, upload quotas, and costs before accepting large archives.
 
+## Deploy the processing engine
+
+The backend can be deployed separately from GitHub Pages using the included Render Blueprint. Follow [the phone-friendly deployment guide](docs/BACKEND_DEPLOYMENT.md). The API is not live until that service is created and its URL/API key are entered in the website.
+
 ## Important support boundaries
 
 The ISO/UDF parser currently reads the main UDF Volume Descriptor Sequence, resolves supported Type 1 physical partition maps, parses the File Set Descriptor and root File Entry, and lists directory entries with bounded recursion. It supports only 2048-byte logical blocks. Single-file extraction supports regular files with embedded data or recorded extents through Type 1 physical maps, capped at 32 MiB; sparse, unrecorded, continuation, virtual, and metadata-partition extents are rejected. It does not decrypt game data or support all UDF 2.50 layouts.
