@@ -2,7 +2,7 @@ import io
 import struct
 import unittest
 
-from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image
+from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image, _parse_file_identifier_descriptors
 
 
 def set_tag(block, tag_id, location, body_length=0):
@@ -181,6 +181,13 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(nested["name"], "SELF")
         self.assertEqual(nested["children"], [])
         self.assertTrue(any("loop detected" in warning for warning in nested["child_warnings"]))
+
+    def test_rejects_file_identifier_with_invalid_crc(self):
+        descriptor = bytearray(make_file_identifier_descriptor())
+        descriptor[38] ^= 1
+        entries, warnings = _parse_file_identifier_descriptors([(4, bytes(descriptor))])
+        self.assertEqual(entries, [])
+        self.assertTrue(any("CRC validation failed" in warning for warning in warnings))
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
