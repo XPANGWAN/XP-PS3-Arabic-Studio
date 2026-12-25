@@ -331,12 +331,17 @@ export default function App() {
       }
       const blob = await response.blob();
       const textFormat = /\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/i.test(path);
-      const decoded = textFormat ? decodeTextBytes(await blob.arrayBuffer()) : null;
+      const buffer = await blob.arrayBuffer();
+      const decoded = textFormat ? decodeTextBytes(buffer) : null;
       const currentResources = active?.resources || [];
       const usedBytes = currentResources.reduce((sum, item) => sum + encodeResourceBytes(item).byteLength, 0);
-      if (active && decoded && blob.size <= 1024 * 1024 && usedBytes + blob.size <= 4 * 1024 * 1024) {
-        updateActive({ resources: [...currentResources, { id: uid(), path, ...decoded }] });
-        setNotice("تم استخراج الملف وإضافته إلى محرر ملفات اللعبة: " + path);
+      const resource = decoded
+        ? { id: uid(), path, ...decoded }
+        : { id: uid(), path, content: bytesToBase64(new Uint8Array(buffer)), encoding: "binary-base64" as const };
+      const storeLimit = decoded ? 1024 * 1024 : 512 * 1024;
+      if (active && blob.size <= storeLimit && usedBytes + blob.size <= 3 * 1024 * 1024) {
+        updateActive({ resources: [...currentResources, resource] });
+        setNotice((decoded ? "تم استخراج النص وإضافته إلى المحرر: " : "تم استخراج المورد الثنائي وحفظه كما هو: ") + path);
       } else {
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
