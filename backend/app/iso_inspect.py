@@ -1,15 +1,19 @@
 """Read-only discovery of ISO-9660 and UDF volume descriptors.
 
-This is deliberately not a filesystem extractor. It reads only fixed-size
-sectors needed to identify volume recognition strings and descriptor headers.
+The UDF reader follows only the bounded main Volume Descriptor Sequence (VDS)
+referenced by an Anchor Volume Descriptor Pointer. It reports metadata and
+partition geometry; it does not mount, traverse, extract, decrypt, or rewrite.
 """
 from __future__ import annotations
 
+import math
 import struct
 from typing import BinaryIO
 
 SECTOR_SIZE = 2048
 MAX_DESCRIPTOR_SECTORS = 32
+MAX_VDS_BYTES = 4 * 1024 * 1024
+MAX_VDS_DESCRIPTORS = 2048
 
 
 class DiscImageError(ValueError):
@@ -41,9 +45,9 @@ def _descriptor_tag(sector: bytes) -> dict | None:
     )
     calculated_checksum = (sum(sector[:4]) + sum(sector[5:16])) & 0xFF
     if checksum != calculated_checksum:
-        return {"valid": False, "reason": "tag-checksum"}
+        return {"valid": False, "reason": "tag-checksum", "tag_id": tag_id}
     if crc_len > SECTOR_SIZE - 16:
-        return {"valid": False, "reason": "descriptor-crc-length"}
+        return {"valid": False, "reason": "descriptor-crc-length", "tag_id": tag_id}
     crc_valid = _udf_crc16(sector[16:16 + crc_len]) == crc
     return {
         "valid": True,
@@ -54,6 +58,106 @@ def _descriptor_tag(sector: bytes) -> dict | None:
         "descriptor_crc_valid": crc_valid,
         "descriptor_crc_length": crc_len,
     }
+
+
+def _decode_dstring(value: bytes) -> str:
+    if not value:
+        return ""
+    compression = value[-1]
+    payload = value[:-1]
+    if compression == 8:
+        decoded = payload.decode("latin-1", errors="replace")
+    elif compression == 16:
+        decoded = payload.decode("utf-16-be", errors="replace")
+    else:
+        return ""
+    return decoded.rstrip(" \x00")
+
+
+def _parse_udf_descriptor(block: bytes, sector_number: int) -> dict:
+    tag = _descriptor_tag(block)
+    record = {"sector": sector_number, "tag": tag}
+    if not tag or not tag.get("valid"):
+        record["kind"] = "invalid"
+        return record
+    if not tag["descriptor_crc_valid"]:
+        record["kind"] = "invalid"
+        record["reason"] = "descriptor-crc"
+        return record
+    if tag["location"] != sector_number:
+        record["kind"] = "invalid"
+        record["reason"] = "tag-location-mismatch"
+        return record
+
+    tag_id = tag["tag_id"]
+    if tag_id == 1:  # Primary Volume Descriptor
+        record.update({
+            "kind": "primary-volume-descriptor",
+            "volume_identifier": _decode_dstring(block[24:56]),
+            "volume_sequence_number": struct.unpack_from("<H", block, 56)[0],
+            "primary_volume_descriptor_number": struct.unpack_from("<I", block, icon),
+        })
+    elif tag_id == 5:  # Partition Descriptor
+        record.update({
+            "kind": "partition-descriptor",
+            "partition_number": struct.unpack_from("<H", block, 22)[0],
+            "partition_start_sector": struct.unpack_from("<I", block, 188)[0],
+            "partition_length_sectors": struct.unpack_from("<I", block, 192)[0],
+        })
+    elif tag_id == 6:  # Logical Volume Descriptor
+        extent_length, extent_location = struct.unpack_from("<II", block, 248)
+        record.update({
+            "kind": "logical-volume-descriptor",
+            "logical_volume_identifier": _decode_dstring(block[20:148]),
+            "logical_block_size": struct.unpack_from("<I", block, 212)[0],
+            "file_set_descriptor_sequence": {
+                "length_bytes": extent_length & 0x3FFFFFFF,
+                "extent_type": extent_length >> 30,
+                "location_sector": extent_location,
+            },
+        })
+    elif tag_id == 8:
+        record["kind"] = "terminating-descriptor"
+    else:
+        record["kind"] = "other-descriptor"
+    return record
+
+
+def _inspect_vds(stream: BinaryIO, total_sectors: int, extent: dict) -> dict:
+    length = extent["length_bytes"]
+    location = extent["location_sector"]
+    result = {
+        "length_bytes": length,
+        "location_sector": location,
+        "descriptors": [],
+        "complete": False,
+        "warnings": [],
+    }
+    if length <= 0 or length > MAX_VDS_BYTES:
+        result["warnings"].append("VDS extent length is zero or exceeds the 4 MiB safety limit")
+        return result
+    sector_count = math.ceil(length / SECTOR_SIZE)
+    if location < 0 or location + sector_count > total_sectors:
+        result["warnings"].append("VDS extent points outside the available image sectors")
+        return result
+
+    for offset in range(min(sector_count, MAX_VDS_DESCRIPTORS)):
+        sector_number = location + offset
+        block = _read_sector(stream, sector_number, total_sectors)
+        if block is None:
+            result["warnings"].append("VDS ended before a complete sector could be read")
+            break
+        descriptor = _parse_udf_descriptor(block, sector_number)
+        result["descriptors"].append(descriptor)
+        if descriptor.get("kind") == "terminating-descriptor":
+            result["complete"] = True
+            break
+    else:
+        if sector_count > MAX_VDS_DESCRIPTORS:
+            result["warnings"].append("VDS descriptor count reached the safety limit")
+    if not result["complete"]:
+        result["warnings"].append("No valid terminating descriptor was found in the scanned VDS")
+    return result
 
 
 def inspect_disc_image(stream: BinaryIO) -> dict:
@@ -78,6 +182,7 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
         "udf": {
             "recognition_sequence": [],
             "anchor_descriptors": [],
+            "main_volume_descriptor_sequence": None,
         },
         "notes": [
             "Read-only descriptor discovery only.",
@@ -115,11 +220,11 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
         if not block:
             continue
         tag = _descriptor_tag(block)
-        if tag and tag.get("tag_id") == 2:
+        if tag and tag.get("tag_id") == 2 and tag.get("valid"):
             main_length, main_location, reserve_length, reserve_location = struct.unpack_from(
                 "<IIII", block, 16
             )
-            result["udf"]["anchor_descriptors"].append({
+            anchor = {
                 "sector": sector_number,
                 "tag": tag,
                 "main_volume_descriptor_sequence": {
@@ -130,7 +235,8 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
                     "length_bytes": reserve_length,
                     "location_sector": reserve_location,
                 },
-            })
+            }
+            result["udf"]["anchor_descriptors"].append(anchor)
 
     identifiers = {item["identifier"] for item in result["udf"]["recognition_sequence"]}
     if "NSR02" in identifiers or "NSR03" in identifiers:
@@ -141,4 +247,22 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
         result["udf"]["revision_marker"] = None
     result["iso9660_detected"] = result["iso9660"] is not None
     result["udf"]["anchor_found"] = bool(result["udf"]["anchor_descriptors"])
+
+    if result["udf"]["anchor_descriptors"]:
+        main_extent = result["udf"]["anchor_descriptors"][0]["main_volume_descriptor_sequence"]
+        vds = _inspect_vds(stream, total_sectors, main_extent)
+        result["udf"]["main_volume_descriptor_sequence"] = vds
+        valid = [item for item in vds["descriptors"] if item.get("kind") != "invalid"]
+        result["udf"]["primary_volume_descriptors"] = [
+            {key: item[key] for key in ("sector", "volume_identifier", "volume_sequence_number", "primary_volume_descriptor_number")}
+            for item in valid if item.get("kind") == "primary-volume-descriptor"
+        ]
+        result["udf"]["partition_descriptors"] = [
+            {key: item[key] for key in ("sector", "partition_number", "partition_start_sector", "partition_length_sectors")}
+            for item in valid if item.get("kind") == "partition-descriptor"
+        ]
+        result["udf"]["logical_volume_descriptors"] = [
+            {key: item[key] for key in ("sector", "logical_volume_identifier", "logical_block_size", "file_set_descriptor_sequence")}
+            for item in valid if item.get("kind") == "logical-volume-descriptor"
+        ]
     return result

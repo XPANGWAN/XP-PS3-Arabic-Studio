@@ -5,16 +5,43 @@ import unittest
 from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image
 
 
+def set_tag(block, tag_id, location, body_length=0):
+    struct.pack_into("<HHBBHHHI", block, 0, tag_id, 2, 0, 0, 1, 0, body_length, location)
+    crc = 0
+    for byte in block[16:16 + body_length]:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    struct.pack_into("<H", block, 8, crc)
+    block[4] = (sum(block[:4]) + sum(block[5:16])) & 0xFF
+
+
 def make_udf_anchor():
     block = bytearray(SECTOR_SIZE)
-    struct.pack_into("<H", block, 0, 2)  # Anchor Volume Descriptor Pointer
-    struct.pack_into("<H", block, 2, 2)
-    struct.pack_into("<H", block, 6, 1)
-    struct.pack_into("<H", block, 8, 0)  # empty descriptor body CRC
-    struct.pack_into("<H", block, 10, 0)
-    struct.pack_into("<I", block, 12, 256)
-    struct.pack_into("<IIII", block, 16, 4096, 300, 0, 0)
-    block[4] = (sum(block[:4]) + sum(block[5:16])) & 0xFF
+    struct.pack_into("<IIII", block, 16, 3 * SECTOR_SIZE, 300, 0, 0)
+    set_tag(block, 2, 256, 16)
+    return bytes(block)
+
+
+def make_vds_descriptor(tag_id, sector):
+    block = bytearray(SECTOR_SIZE)
+    if tag_id == 1:
+        block[24:34] = b"XP DISC\x00\x00\x08"
+        struct.pack_into("<H", block, 56, 1)
+        struct.pack_into("<I", block, 20, 1)
+        set_tag(block, tag_id, sector, 64)
+    elif tag_id == 5:
+        struct.pack_into("<H", block, 22, 0)
+        struct.pack_into("<I", block, 188, 400)
+        struct.pack_into("<I", block, 192, 10000)
+        set_tag(block, tag_id, sector, 196)
+    elif tag_id == 6:
+        block[20:34] = b"XP LOGICAL\x00\x00\x00\x08"
+        struct.pack_into("<I", block, 212, SECTOR_SIZE)
+        struct.pack_into("<II", block, 248, 0, 0)
+        set_tag(block, tag_id, sector, 440)
+    else:
+        set_tag(block, tag_id, sector, 0)
     return bytes(block)
 
 
@@ -45,6 +72,31 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(result["udf"]["revision_marker"], "NSR03")
         self.assertTrue(result["udf"]["anchor_found"])
         self.assertTrue(result["udf"]["anchor_descriptors"][0]["tag"]["descriptor_crc_valid"])
+
+    def test_follows_main_vds_and_reads_partition_geometry(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = make_udf_anchor()
+        for index, tag_id in enumerate((1, 5, 6, 8)):
+            sector = 300 + index
+            image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
+        result = inspect_disc_image(io.BytesIO(image))
+        udf = result["udf"]
+        self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
+        self.assertEqual(udf["primary_volume_descriptors"][0]["volume_sequence_number"], 1)
+        self.assertEqual(udf["partition_descriptors"][0]["partition_start_sector"], 400)
+        self.assertEqual(udf["partition_descriptors"][0]["partition_length_sectors"], 10000)
+        self.assertEqual(udf["logical_volume_descriptors"][0]["logical_block_size"], SECTOR_SIZE)
+
+    def test_rejects_vds_extent_outside_image(self):
+        image = bytearray(SECTOR_SIZE * 300)
+        anchor = bytearray(SECTOR_SIZE)
+        struct.pack_into("<IIII", anchor, 16, SECTOR_SIZE * 4, 999, 0, 0)
+        set_tag(anchor, 2, 256, 16)
+        image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = anchor
+        result = inspect_disc_image(io.BytesIO(image))
+        vds = result["udf"]["main_volume_descriptor_sequence"]
+        self.assertFalse(vds["complete"])
+        self.assertIn("outside", vds["warnings"][0])
 
     def test_rejects_too_small_image(self):
         with self.assertRaises(DiscImageError):

@@ -21,9 +21,17 @@ uvicorn app.main:app --reload
 
 ## PS3 disc-image reader status
 
-`app/iso_inspect.py` is an experimental, read-only metadata probe. It reads 2048-byte sectors, checks the ISO-9660 Primary Volume Descriptor location, scans the Volume Recognition Sequence for BEA01/NSR02/NSR03/TEA01, and inspects UDF Anchor Volume Descriptor Pointers at the standard locations. It does **not** validate an entire UDF 2.50 volume, follow descriptor sequences, traverse directories, extract files, decrypt content, or modify an image.
+`app/iso_inspect.py` now performs bounded, read-only descriptor discovery:
 
-The probe accepts a seekable binary stream and reads only a small number of sectors; it does not load the entire ISO into memory. Tests use synthetic fixtures only. Real PS3 image compatibility remains unverified until tested against lawful user-owned samples.
+1. Scans the standard volume recognition sequence for ISO-9660 and UDF markers.
+2. Checks UDF Anchor Volume Descriptor Pointers and their tag checksums.
+3. Follows the anchor's main Volume Descriptor Sequence (VDS), capped at 4 MiB and 2,048 descriptors.
+4. Validates descriptor tag checksum, descriptor CRC, and recorded logical location.
+5. Reports Primary Volume Descriptor identity, Partition Descriptor geometry, and Logical Volume Descriptor block size and File Set Descriptor Sequence extent.
+
+This is **not** yet a complete UDF 2.50 filesystem reader. It does not parse the File Set Descriptor, File Identifier Descriptors, file entry allocation descriptors, traverse directories, extract files, decrypt content, or modify an image. Synthetic tests validate the descriptor chain only; compatibility with real PS3 retail images remains unverified until tested with lawful user-owned samples.
+
+The parser accepts a seekable binary stream and reads only the sectors it needs; it does not load the entire ISO into memory.
 
 ## Security before public hosting
 

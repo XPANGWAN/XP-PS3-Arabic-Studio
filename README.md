@@ -11,7 +11,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - Placeholder-token comparison to flag likely broken variables during translation.
 - Read-only first-pass inspection for JSON, XML, TXT, CSV and SRT.
 - Bounds-checked, read-only PARAM.SFO parser in the separate FastAPI service.
-- Experimental read-only ISO-9660/UDF descriptor discovery using bounded sector reads; not a complete UDF filesystem reader.
+- Experimental read-only ISO-9660/UDF descriptor reader: volume recognition, anchor validation, bounded main VDS scan, and initial PVD/partition/LVD metadata.
 - GitHub Actions checks for frontend, backend, and Pages deployment.
 
 ## Run the frontend
@@ -36,6 +36,6 @@ The API runs separately from GitHub Pages. It exposes `/health`, `/api/v1/capabi
 
 ## Important support boundaries
 
-The ISO/UDF probe currently discovers standard volume descriptors and UDF recognition markers only. It does **not** provide complete PS3 ISO/UDF 2.50 traversal or extraction, game decryption, universal resource editing, PSARC repacking, or PKG creation. Each format adapter must be implemented, tested with lawful fixtures, and pass integrity checks before it is marked ready.
+The ISO/UDF reader currently follows the main UDF Volume Descriptor Sequence and reports initial volume/partition metadata. It does **not** yet read the File Set Descriptor or directory/file entries, extract files, support all UDF 2.50 features, decrypt game data, rebuild PSARC, or create PKG files. Each next format layer must be implemented and tested before being marked ready.
 
 Original game files should remain untouched. Work on copies and avoid committing copyrighted game images or proprietary game assets.
