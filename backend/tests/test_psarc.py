@@ -50,5 +50,30 @@ class PsarcTests(unittest.TestCase):
             rebuild_psarc(io.BytesIO(archive), [("USRDIR/missing.txt", b"y")])
 
 
+
+    def test_rejects_zlib_stream_that_expands_beyond_declared_block(self):
+        import zlib
+        archive = bytearray(build_psarc([("USRDIR/a.bin", b"A" * 1024)], block_size=1024))
+        info, _ = inspect_psarc(io.BytesIO(archive))
+        entry = info.entries[0]
+        compressed = zlib.compress(b"A" * 1025)
+        archive[entry.offset:entry.offset + len(compressed)] = compressed
+        size_offset = 32 + 2 * 30 + entry.first_block * 2
+        archive[size_offset:size_offset + 2] = len(compressed).to_bytes(2, "big")
+        with self.assertRaises(PsarcError):
+            inspect_psarc(io.BytesIO(archive))
+
+    def test_rejects_trailing_bytes_in_compressed_block(self):
+        import zlib
+        archive = bytearray(build_psarc([("USRDIR/a.bin", b"A" * 2048)], block_size=2048))
+        info, _ = inspect_psarc(io.BytesIO(archive))
+        entry = info.entries[0]
+        compressed = zlib.compress(b"A" * 2048) + b"junk"
+        archive[entry.offset:entry.offset + len(compressed)] = compressed
+        size_offset = 32 + 2 * 30 + entry.first_block * 2
+        archive[size_offset:size_offset + 2] = len(compressed).to_bytes(2, "big")
+        with self.assertRaises(PsarcError):
+            inspect_psarc(io.BytesIO(archive))
+
 if __name__ == "__main__":
     unittest.main()

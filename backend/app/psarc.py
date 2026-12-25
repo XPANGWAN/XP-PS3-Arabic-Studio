@@ -110,14 +110,24 @@ def _extract_entry(
         block = _read_at(stream, cursor, stored_size, info.archive_size)
         cursor += stored_size
         if info.compression == b"zlib":
-            try:
-                plain = zlib.decompress(block)
-            except zlib.error:
-                if len(block) != expected_size:
+            # PSARC permits raw blocks inside a zlib archive. Their stored
+            # length equals the expected uncompressed block length. For
+            # compressed blocks, cap decompression before allocating output.
+            if len(block) == expected_size:
+                plain = block
+            else:
+                try:
+                    decoder = zlib.decompressobj()
+                    plain = decoder.decompress(block, expected_size + 1)
+                except zlib.error:
                     raise PsarcError("PSARC zlib block is corrupt") from None
-                plain = block
-            if len(plain) != expected_size and len(block) == expected_size:
-                plain = block
+                if (
+                    len(plain) != expected_size
+                    or not decoder.eof
+                    or decoder.unused_data
+                    or decoder.unconsumed_tail
+                ):
+                    raise PsarcError("PSARC zlib block has invalid length or trailing data")
         elif info.compression == bytes(4):
             plain = block
         else:
