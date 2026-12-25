@@ -84,3 +84,15 @@ export async function extractIso9660File(file:File,path:string):Promise<Uint8Arr
  if(item.extent+Math.ceil(item.size/SECTOR)>listing.volume_sectors)bad("امتداد الملف يتجاوز حدود ISO المعلنة.");
  return readRange(file,item.extent*SECTOR,item.size);
 }
+export async function extractIso9660Files(file:File,paths:string[],maxFiles=100,maxTotalBytes=3*1024*1024):Promise<{files:Array<{path:string;bytes:Uint8Array}>;skipped:number}>{
+ if(paths.length>maxFiles)bad("عدد الملفات المطلوب يتجاوز الحد الآمن للاستخراج الجماعي.");
+ const listing=await inspectIso9660(file),files:Array<{path:string;bytes:Uint8Array}>=[];let total=0,skipped=0;
+ for(const path of paths){
+  if(!path||path.length>1024||path.startsWith("/")||path.includes("\\")||path.split("/").some(x=>!x||x==="."||x===".."||x.length>255)){skipped++;continue;}
+  const item=listing.files.find(x=>x.path===path);
+  if(!item||item.isDirectory||item.multiExtent||item.size>1024*1024||total+item.size>maxTotalBytes){skipped++;continue;}
+  if(item.extent+Math.ceil(item.size/SECTOR)>listing.volume_sectors){skipped++;continue;}
+  try{const bytes=await readRange(file,item.extent*SECTOR,item.size);files.push({path,bytes});total+=bytes.byteLength;}catch{skipped++;}
+ }
+ return{files,skipped};
+}
