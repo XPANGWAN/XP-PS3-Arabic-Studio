@@ -114,7 +114,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(items["health"], "ready")
         self.assertEqual(items["ps3-iso-udf"], "experimental-extraction")
         self.assertEqual(items["param-sfo"], "ready-read-only")
-        self.assertEqual(items["psarc-rebuild"], "not-implemented")
+        self.assertEqual(items["psarc-rebuild"], "experimental-zlib")
         self.assertEqual(items["pkg-build"], "experimental-debug-patch")
         self.assertEqual(items["psarc-rebuild"], "not-implemented")
 
