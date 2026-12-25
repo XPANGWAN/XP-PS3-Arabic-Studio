@@ -371,6 +371,115 @@ export default function App() {
       setExtractingPath("");
     }
   };
+  const inspectPsarcFile = async (file: File) => {
+    if (!apiBase.trim()) { setNotice("أدخل عنوان محرك المعالجة من صفحة فاحص الملفات أولاً."); return; }
+    if (file.size > 300 * 1024 * 1024) { setNotice("حجم PSARC يتجاوز الحد الحالي 300 MiB."); return; }
+    setPsarcFile(file);
+    setPsarcPath("PS3_GAME/USRDIR/" + file.name);
+    setPsarcEntries([]);
+    setRebuiltPsarcFile(null);
+    setRebuiltPsarcProjectId("");
+    try {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/v1/inspect-psarc", { method: "POST", body: form });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || "تعذر تحليل PSARC");
+      setPsarcEntries(payload.files || []);
+      setNotice("تم تحليل أرشيف PSARC. الملفات: " + Number(payload.file_count || 0).toLocaleString() + " · الضغط: " + payload.compression + " · block size: " + payload.block_size);
+    } catch (error) {
+      setPsarcFile(null);
+      setNotice("تعذر تحليل PSARC: " + (error instanceof Error ? error.message : "خطأ غير معروف"));
+    }
+  };
+  const extractPsarcEntry = async (path: string) => {
+    if (!psarcFile || !apiBase.trim()) return;
+    setPsarcExtractingPath(path);
+    try {
+      const form = new FormData();
+      form.append("file", psarcFile, psarcFile.name);
+      form.append("path", path);
+      const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/v1/extract-psarc-file", { method: "POST", body: form });
+      if (!response.ok) {
+        let message = "تعذر استخراج الملف من PSARC";
+        try { const error = await response.json(); message = error.detail || message; } catch { /* keep generic error */ }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const buffer = await blob.arrayBuffer();
+      const textFormat = /\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/i.test(path);
+      const decoded = textFormat ? decodeTextBytes(buffer) : null;
+      const prefix = "PSARC::" + psarcPath + "::";
+      const currentResources = active?.resources || [];
+      const usedBytes = currentResources.reduce((sum, item) => sum + encodeResourceBytes(item).byteLength, 0);
+      const resource = decoded
+        ? { id: uid(), path: prefix + path, content: decoded.content, encoding: decoded.encoding, bom: decoded.bom }
+        : { id: uid(), path: prefix + path, content: bytesToBase64(new Uint8Array(buffer)), encoding: "binary-base64" as const };
+      const storeLimit = decoded ? 1024 * 1024 : 512 * 1024;
+      if (active && blob.size <= storeLimit && usedBytes + blob.size <= 3 * 1024 * 1024) {
+        updateActive({ resources: [...currentResources, resource] });
+        setNotice("تم استخراج الملف إلى مساحة العمل. افتح صفحة ملفات اللعبة لتعديله: " + path);
+      } else {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = path.split("/").pop() || "psarc-entry.bin";
+        anchor.click();
+        URL.revokeObjectURL(url);
+        setNotice("تم تنزيل الملف. حجمه أو ترميزه لا يسمح بحفظه محلياً في المحرر.");
+      }
+    } catch (error) {
+      setNotice("تعذر استخراج PSARC: " + (error instanceof Error ? error.message : "خطأ غير معروف"));
+    } finally {
+      setPsarcExtractingPath("");
+    }
+  };
+  const rebuildPsarcArchive = async () => {
+    if (!psarcFile || !active || !apiBase.trim()) return;
+    if (!isPkgResourcePath(psarcPath)) { setNotice("حدد مسار الأرشيف داخل PS3_GAME/USRDIR حتى يمكن تضمينه في حزمة التحديث."); return; }
+    const prefix = "PSARC::" + psarcPath + "::";
+    const replacements = (active.resources || []).filter(resource => resource.path.startsWith(prefix));
+    if (!replacements.length) { setNotice("استخرج وعدّل ملفاً واحداً على الأقل من هذا الأرشيف أولاً."); return; }
+    setPsarcRebuilding(true);
+    try {
+      const form = new FormData();
+      form.append("archive", psarcFile, psarcFile.name);
+      for (const resource of replacements) {
+        const path = resource.path.slice(prefix.length);
+        const encoded = encodeResourceBytes(resource);
+        const blob = new Blob([encoded.buffer as ArrayBuffer], { type: "application/octet-stream" });
+        form.append("paths", path);
+        form.append("files", blob, path.split("/").pop() || "replacement.bin");
+      }
+      const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/v1/rebuild-psarc", { method: "POST", body: form });
+      if (!response.ok) {
+        let message = "تعذر إعادة بناء PSARC";
+        try { const error = await response.json(); message = error.detail || message; } catch { /* keep generic error */ }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const signature = new Uint8Array(await blob.slice(0,4).arrayBuffer());
+      if (signature.length !== 4 || signature[0] !== 0x50 || signature[1] !== 0x53 || signature[2] !== 0x41 || signature[3] !== 0x52) {
+        throw new Error("استجابة الخادم ليست أرشيف PSARC صالح البنية.");
+      }
+      const outputName = psarcFile.name.replace(/\.(psarc|pak)$/i, "") + "-ARABIC.psarc";
+      const outputFile = new File([blob], outputName, { type: "application/octet-stream" });
+      setRebuiltPsarcFile(outputFile);
+      setRebuiltPsarcPath(psarcPath);
+      setRebuiltPsarcProjectId(active.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = outputName;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice("تمت إعادة بناء PSARC والتحقق من محتوى الملفات. أصبح جاهزاً لإضافته إلى حزمة التحديث.");
+    } catch (error) {
+      setNotice("تعذر إعادة بناء PSARC: " + (error instanceof Error ? error.message : "خطأ غير معروف"));
+    } finally {
+      setPsarcRebuilding(false);
+    }
+  };
   const buildTranslationPackage = async () => {
     if (!active) { setNotice("أنشئ أو اختر مشروع لعبة أولاً."); return; }
     if (!apiBase.trim()) { setNotice("أدخل عنوان محرك المعالجة من صفحة فاحص الملفات أولاً."); return; }
