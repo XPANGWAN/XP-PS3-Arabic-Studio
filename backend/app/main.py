@@ -144,7 +144,7 @@ class MaxBodySizeMiddleware:
 app = FastAPI(
     title="XP PS3 Arabic Studio API",
     version="0.2.0",
-    description="Read-only processing foundation. Format handlers are enabled only after validation.",
+    description="Bounded PS3 file inspection, limited UDF extraction, and debug GameData patch packaging. No retail PKG signing or ISO rewriting.",
 )
 app.add_middleware(MaxBodySizeMiddleware, max_bytes=MAX_REQUEST_BODY)
 
