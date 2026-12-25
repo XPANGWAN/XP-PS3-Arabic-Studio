@@ -160,8 +160,10 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["name"], "GAME")
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 5)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["name"], "SUBDIR")
-        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["children"], [])
-        self.assertTrue(any("loop detected" in warning for warning in udf["root_directory_file_entry"]["directory_entries"][1]["child_warnings"]))
+        nested = udf["root_directory_file_entry"]["directory_entries"][1]["children"][0]
+        self.assertEqual(nested["name"], "SELF")
+        self.assertEqual(nested["children"], [])
+        self.assertTrue(any("loop detected" in warning for warning in nested["child_warnings"]))
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
