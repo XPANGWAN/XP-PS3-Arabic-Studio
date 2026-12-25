@@ -367,7 +367,7 @@ export default function App() {
         } catch(udfError) {
           if(!apiBase.trim()) throw new Error("ISO-9660: "+(isoError instanceof Error?isoError.message:"غير مدعوم")+" · UDF: "+(udfError instanceof Error?udfError.message:"غير مدعوم"));
           const form=new FormData();form.append("file",discFile,discFile.name);form.append("path",path);
-          const response=await apiFetch(apiBase.replace(/\\/+$/,"")+"/api/v1/extract-disc-file",{method:"POST",body:form});
+          const response=await apiFetch(apiBase.replace(/\/+$/,"")+"/api/v1/extract-disc-file",{method:"POST",body:form});
           if(!response.ok){let message="تعذر استخراج الملف";try{const error=await response.json();message=error.detail||message;}catch{/* ignore */}throw new Error(message);}
           blob=await response.blob();
         }
@@ -521,7 +521,7 @@ export default function App() {
           else if(file.size>64*1024*1024*1024) result="حجم صورة ISO يتجاوز حد الرفع الحالي (64 GiB).";
           else try {
             const form=new FormData();form.append("file",file,file.name);
-            const response=await apiFetch(apiBase.replace(/\\/+$/, "")+"/api/v1/inspect-disc-image",{method:"POST",body:form});
+            const response=await apiFetch(apiBase.replace(/\/+$/, "")+"/api/v1/inspect-disc-image",{method:"POST",body:form});
             const payload=await response.json();if(!response.ok)throw new Error(payload.detail||"تعذر فحص صورة القرص");
             const directory=payload.udf?.root_directory_file_entry?.directory_entries||[];
             setDiscFile(file);setDiscEntries(flattenDiscFiles(directory));
