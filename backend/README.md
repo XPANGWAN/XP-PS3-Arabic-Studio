@@ -46,4 +46,4 @@ The parser accepts a seekable binary stream and reads only the sectors it needs;
 
 ## Security before public hosting
 
-The API is not deployed. Before public exposure, add authentication, per-user rate limits/quotas, operational monitoring, and a deployment-specific request timeout. CORS is not authentication. Never commit copyrighted disc images or proprietary game files.
+The API is not deployed yet. It now supports API-key authentication (`XP_API_KEY`), refuses production startup without a key, and applies a basic in-memory per-IP limit of 60 requests per minute. The Render blueprint generates a key and restricts CORS to the GitHub Pages origin. Before production use, add provider-side quotas, monitoring, request timeouts, and persistent/distributed rate limiting if scaling beyond one instance. CORS is not authentication. Never commit copyrighted disc images or proprietary game files.
