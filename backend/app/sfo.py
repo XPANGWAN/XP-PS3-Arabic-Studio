@@ -94,6 +94,9 @@ def parse_sfo(data: bytes) -> dict[str, Any]:
 
 
 def decode_sfo_base64(value: str) -> bytes:
+    max_encoded = ((MAX_FILE_SIZE + 2) // 3) * 4
+    if len(value) > max_encoded:
+        raise SFOFormatError("Encoded PARAM.SFO exceeds the 4 MiB safety limit")
     try:
         raw = base64.b64decode(value, validate=True)
     except (binascii.Error, ValueError) as exc:
