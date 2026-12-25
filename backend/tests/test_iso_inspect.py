@@ -2,7 +2,7 @@ import io
 import struct
 import unittest
 
-from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image, _parse_file_identifier_descriptors, _inspect_root_file_entry
+from app.iso_inspect import SECTOR_SIZE, DiscImageError, inspect_disc_image, _parse_file_identifier_descriptors, _inspect_root_file_entry, _read_root_directory_extents
 
 
 def set_tag(block, tag_id, location, body_length=0):
@@ -328,6 +328,35 @@ class DiscImageInspectionTests(unittest.TestCase):
         entries, warnings = _parse_file_identifier_descriptors([(4, truncated)])
         self.assertEqual(entries, [])
         self.assertTrue(any("truncated" in warning for warning in warnings))
+
+
+    def test_extended_directory_extent_uses_information_length_not_padding(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        image[110 * SECTOR_SIZE:110 * SECTOR_SIZE + 8] = b"ABCDPAD!"
+        image[111 * SECTOR_SIZE:111 * SECTOR_SIZE + 4] = b"EFGH"
+        logical_volume = {
+            "logical_block_size": SECTOR_SIZE,
+            "partition_maps": [{"kind": "type-1-physical", "partition_number": 0}],
+        }
+        partitions = [{"partition_number": 0, "partition_start_sector": 100, "partition_length_sectors": 400}]
+        root_icb = {"location_block": 3}
+        root_entry = {
+            "allocation_descriptor_type": 2,
+            "information_length": 8,
+            "allocation_descriptors": [
+                {"extent_type": 0, "type": "extended", "length_bytes": 8,
+                 "recorded_length_bytes": 8, "information_length_bytes": 4,
+                 "location_block": 10, "partition_reference": 0},
+                {"extent_type": 0, "type": "extended", "length_bytes": 4,
+                 "recorded_length_bytes": 4, "information_length_bytes": 4,
+                 "location_block": 11, "partition_reference": 0},
+            ],
+        }
+        chunks, warnings = _read_root_directory_extents(
+            io.BytesIO(image), 600, logical_volume, partitions, root_icb, root_entry
+        )
+        self.assertEqual(chunks, [(10, b"ABCD"), (11, b"EFGH")])
+        self.assertEqual(warnings, [])
 
 
 if __name__ == "__main__":

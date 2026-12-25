@@ -478,7 +478,9 @@ def _read_root_directory_extents(
             if recorded > available or information > recorded:
                 warnings.append("An extended directory extent has inconsistent recorded lengths")
                 continue
-            available = recorded
+            # Only Information Length bytes belong to the file; Recorded
+            # Length may also include recorded padding beyond that payload.
+            available = information
         length = min(available, remaining)
         if length <= 0:
             continue
@@ -861,9 +863,13 @@ def extract_disc_file(stream: BinaryIO, requested_path: str, max_bytes: int = MA
         if partition is None:
             raise DiscImageError("A file extent references an unresolved partition")
         if descriptor.get("type") == "extended":
-            available = descriptor.get("recorded_length_bytes", 0)
-            if descriptor.get("information_length_bytes", 0) > available:
+            extent_length = descriptor.get("length_bytes", 0)
+            recorded_length = descriptor.get("recorded_length_bytes", 0)
+            information_length_ad = descriptor.get("information_length_bytes", 0)
+            if recorded_length > extent_length or information_length_ad > recorded_length:
                 raise DiscImageError("An extended allocation descriptor has inconsistent recorded lengths")
+            # Do not treat recorded padding as file content.
+            available = information_length_ad
         else:
             available = descriptor.get("length_bytes", 0)
         length = min(available, remaining)
