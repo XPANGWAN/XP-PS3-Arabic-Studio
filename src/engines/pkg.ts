@@ -44,8 +44,8 @@ function prepare(files:Array<{path:string;data:Uint8Array}>):Entry[]{
  const dirs=new Set<string>();
  for(const e of entries){let parent=e.path.slice(0,e.path.lastIndexOf("/"));while(parent){dirs.add(parent);parent=parent.slice(0,parent.lastIndexOf("/"));}}
  if(dirs.size+entries.length>4096)fail("عدد إدخالات مجلدات الحزمة يتجاوز الحد.");
- const directoryEntries=[...dirs].sort().map(path=>({path,name:new TextEncoder().encode(path),data:new Uint8Array(),flags:0x80000004}));
- const comparePath=(a:string,b:string)=>{const x=Array.from(a, ch=>ch.codePointAt(0)!);const y=Array.from(b,ch=>ch.codePointAt(0)!);for(let i=0;i<Math.min(x.length,y.length);i++){if(x[i]!==y[i])return x[i]-y[i];}return x.length-y.length;};
+ const comparePath=(a:string,b:string)=>{const x=Array.from(a,ch=>ch.codePointAt(0)!);const y=Array.from(b,ch=>ch.codePointAt(0)!);for(let i=0;i<Math.min(x.length,y.length);i++){if(x[i]!==y[i])return x[i]-y[i];}return x.length-y.length;};
+ const directoryEntries=[...dirs].sort(comparePath).map(path=>({path,name:new TextEncoder().encode(path),data:new Uint8Array(),flags:0x80000004}));
  return [...directoryEntries,...entries.sort((a,b)=>comparePath(a.path,b.path))];
 }
 export async function buildDebugGameDataPatchPkg(titleId:string,files:Array<{path:string;data:Uint8Array}>):Promise<Uint8Array>{
