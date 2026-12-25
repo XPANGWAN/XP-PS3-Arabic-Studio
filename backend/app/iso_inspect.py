@@ -95,7 +95,7 @@ def _parse_udf_descriptor(block: bytes, sector_number: int) -> dict:
             "kind": "primary-volume-descriptor",
             "volume_identifier": _decode_dstring(block[24:56]),
             "volume_sequence_number": struct.unpack_from("<H", block, 56)[0],
-            "primary_volume_descriptor_number": struct.unpack_from("<I", block, 20),
+            "primary_volume_descriptor_number": struct.unpack_from("<I", block, 20)[0],
         })
     elif tag_id == 5:  # Partition Descriptor
         record.update({
@@ -220,7 +220,7 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
         if not block:
             continue
         tag = _descriptor_tag(block)
-        if tag and tag.get("tag_id") == 2 and tag.get("valid"):
+        if (tag and tag.get("tag_id") == 2 and tag.get("valid")\n                and tag.get("descriptor_crc_valid") and tag.get("location") == sector_number):
             main_length, main_location, reserve_length, reserve_location = struct.unpack_from(
                 "<IIII", block, 16
             )
