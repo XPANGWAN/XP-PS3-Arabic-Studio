@@ -59,6 +59,38 @@ class ApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_psarc_inspect_extract_and_rebuild_endpoints(self):
+        from app.psarc import build_psarc
+        archive = build_psarc([("USRDIR/text/menu.txt", b"original")])
+        inspected = self.client.post(
+            "/api/v1/inspect-psarc",
+            files={"file": ("sample.psarc", archive, "application/octet-stream")},
+        )
+        self.assertEqual(inspected.status_code, 200)
+        self.assertEqual(inspected.json()["file_count"], 1)
+
+        extracted = self.client.post(
+            "/api/v1/extract-psarc-file",
+            data={"path": "USRDIR/text/menu.txt"},
+            files={"file": ("sample.psarc", archive, "application/octet-stream")},
+        )
+        self.assertEqual(extracted.status_code, 200)
+        self.assertEqual(extracted.content, b"original")
+
+        rebuilt = self.client.post(
+            "/api/v1/rebuild-psarc",
+            data={"paths": ["USRDIR/text/menu.txt"]},
+            files=[
+                ("archive", ("sample.psarc", archive, "application/octet-stream")),
+                ("files", ("menu.txt", "ترجمة".encode("utf-8"), "application/octet-stream")),
+            ],
+        )
+        self.assertEqual(rebuilt.status_code, 200)
+        from app.psarc import extract_psarc_file
+        import io
+        changed, _ = extract_psarc_file(io.BytesIO(rebuilt.content), "USRDIR/text/menu.txt")
+        self.assertEqual(changed, "ترجمة".encode("utf-8"))
+
     def test_extract_endpoint_rejects_image_without_supported_udf(self):
         response = self.client.post(
             "/api/v1/extract-disc-file",
