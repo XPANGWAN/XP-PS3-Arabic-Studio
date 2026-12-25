@@ -58,7 +58,8 @@ function range(bytes:Uint8Array,offset:number,length:number):Uint8Array{
 async function inflateBlock(block:Uint8Array,expected:number):Promise<Uint8Array>{
   if(typeof DecompressionStream==="undefined")fail("هذا المتصفح لا يدعم فك ضغط Zlib محلياً.");
   try{
-    const safeBlock = block.slice();\n    const stream=new Blob([safeBlock.buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const safeBlock = block.slice();
+    const stream=new Blob([safeBlock.buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream("deflate"));
     const result=new Uint8Array(await new Response(stream).arrayBuffer());
     if(result.length!==expected)fail("حجم كتلة Zlib بعد فك الضغط غير متوقع.");
     return result;
