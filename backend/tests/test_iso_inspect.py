@@ -261,10 +261,6 @@ class DiscImageInspectionTests(unittest.TestCase):
             inspect_disc_image(io.BytesIO(bytes(SECTOR_SIZE * 4)))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_extracts_embedded_udf_regular_file(self):
         image = bytearray(SECTOR_SIZE * 600)
         image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = make_udf_anchor()
@@ -285,3 +281,7 @@ if __name__ == "__main__":
         from app.iso_inspect import extract_disc_file
         with self.assertRaises(DiscImageError):
             extract_disc_file(io.BytesIO(bytes(SECTOR_SIZE * 600)), "../outside.txt")
+
+
+if __name__ == "__main__":
+    unittest.main()
