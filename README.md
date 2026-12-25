@@ -12,7 +12,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - Project JSON import/export and translation CSV import/export.
 - Placeholder-token comparison to flag likely broken variables during translation.
 - First-pass inspection for JSON, XML, TXT, CSV and SRT.
-- Game-resource workspace with UTF-8 / BOM-marked UTF-16LE/BE text editing, plus small binary resource preservation and export.
+- Game-resource workspace with UTF-8 / BOM-marked UTF-16LE/BE text editing, plus small binary resource preservation and export. Duplicate paths are skipped during import/extraction to prevent accidental duplicate resources or ambiguous rebuild replacements.
 - Experimental browser-side UDF Type 1 inspection, bounded directory listing, and single-file extraction from supported recorded or embedded extents.
 - Browser-side restricted debug GameData patch-PKG builder for replacement files under a game’s `USRDIR` folder; no API service required.
 - Bounds-checked, read-only PARAM.SFO parser running locally in the browser (no API service or upload required).

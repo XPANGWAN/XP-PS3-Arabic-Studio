@@ -409,6 +409,8 @@ export default function App() {
     let totalBytes = existing.reduce((sum, item) => sum + encodeResourceBytes(item).byteLength, 0);
     const added: GameResource[] = [];
     const rejected: string[] = [];
+    const seenPaths = new Set(existing.map(item => item.path));
+    let duplicateCount = 0;
     for (const file of Array.from(files)) {
       const lower = file.name.toLowerCase();
       const blocked = /\.(exe|dll|elf|self|sprx|edat|rap|rif|pkg|iso)$/i.test(lower);
@@ -417,6 +419,8 @@ export default function App() {
         continue;
       }
       const path = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+      if (seenPaths.has(path)) { duplicateCount++; continue; }
+      seenPaths.add(path);
       const buffer = await file.arrayBuffer();
       const isText = /\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/i.test(lower);
       const decoded = isText ? decodeTextBytes(buffer) : null;
@@ -427,11 +431,11 @@ export default function App() {
     }
     if (added.length) {
       updateActive({ resources: [...existing, ...added] });
-      setNotice("تمت إضافة " + added.length + " ملف نصي إلى مساحة اللعبة.");
+      setNotice("تمت إضافة " + added.length + " ملف إلى مساحة اللعبة." + (duplicateCount ? " تم تجاهل " + duplicateCount + " مسار مكرر." : ""));
     } else {
-      setNotice("لم تتم إضافة ملفات. الصيغ النصية فقط، والحد 1 MiB لكل ملف و4 MiB للمشروع.");
+      setNotice("لم تتم إضافة ملفات. تحقق من الصيغة والحجم؛ الحد 1 MiB لكل ملف و3 MiB للمشروع." + (duplicateCount ? " تم تجاهل " + duplicateCount + " مسار مكرر." : ""));
     }
-    if (rejected.length) setNotice((added.length ? "أضيفت " + added.length + " ملفات. " : "") + "تم تخطي " + rejected.length + " ملفات بسبب الصيغة أو الحجم أو نوع الملف غير المدعوم.");
+    if (rejected.length) setNotice((added.length ? "أضيفت " + added.length + " ملفات. " : "") + "تم تخطي " + rejected.length + " ملفات بسبب الصيغة أو الحجم أو نوع الملف غير المدعوم." + (duplicateCount ? " وتجاهل " + duplicateCount + " مسار مكرر." : ""));
   };
   const invalidateRebuiltPsarcIfNeeded = (resource: GameResource | undefined) => {
     if (resource && rebuiltPsarcFile && rebuiltPsarcProjectId === active?.id &&
@@ -507,7 +511,9 @@ export default function App() {
       }
       const textFormat=/\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/i.test(path);
       const buffer=await blob.arrayBuffer(),decoded=textFormat?decodeTextBytes(buffer):null;
-      const current=active?.resources||[],used=current.reduce((sum,item)=>sum+encodeResourceBytes(item).byteLength,0);
+      const current=active?.resources||[];
+      if (current.some(item => item.path === path)) { setNotice("هذا المسار موجود بالفعل في المشروع. احذف النسخة الحالية أولاً إذا أردت استخراجها من جديد: " + path); return; }
+      const used=current.reduce((sum,item)=>sum+encodeResourceBytes(item).byteLength,0);
       const resource=decoded?{id:uid(),path,...decoded}:{id:uid(),path,content:bytesToBase64(new Uint8Array(buffer)),encoding:"binary-base64" as const};
       const limit=decoded?1024*1024:512*1024;
       if(active&&blob.size<=limit&&used+blob.size<=3*1024*1024){updateActive({resources:[...current,resource]});setNotice((decoded?"تم استخراج النص وإضافته إلى المحرر: ":"تم استخراج المورد الثنائي وحفظه كما هو: ")+path);}
@@ -541,11 +547,13 @@ export default function App() {
       const textFormat = /\.(txt|csv|srt|xml|json|ini|cfg|po|yaml|yml|strings|lang)$/i.test(path);
       const decoded = textFormat ? decodeTextBytes(await blob.arrayBuffer()) : null;
       const prefix = "PSARC::" + psarcPath + "::";
+      const resourcePath = prefix + path;
       const currentResources = active?.resources || [];
+      if (currentResources.some(item => item.path === resourcePath)) { setNotice("هذا الملف مستخرج مسبقاً إلى مساحة المشروع. احذف النسخة الحالية أولاً لإعادة استخراجه: " + path); return; }
       const usedBytes = currentResources.reduce((sum, item) => sum + encodeResourceBytes(item).byteLength, 0);
       const resource = decoded
-        ? { id: uid(), path: prefix + path, content: decoded.content, encoding: decoded.encoding, bom: decoded.bom }
-        : { id: uid(), path: prefix + path, content: bytesToBase64(bytes), encoding: "binary-base64" as const };
+        ? { id: uid(), path: resourcePath, content: decoded.content, encoding: decoded.encoding, bom: decoded.bom }
+        : { id: uid(), path: resourcePath, content: bytesToBase64(bytes), encoding: "binary-base64" as const };
       const storeLimit = decoded ? 1024 * 1024 : 512 * 1024;
       if (active && blob.size <= storeLimit && usedBytes + blob.size <= 3 * 1024 * 1024) {
         updateActive({ resources: [...currentResources, resource] });
