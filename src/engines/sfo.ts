@@ -72,7 +72,8 @@ export function parseSfo(input: ArrayBuffer): SfoResult {
     if (format === 0x0204) {
       let end = raw.length;
       while (end > 0 && raw[end - 1] === 0) end--;
-      value = new TextDecoder("utf-8").decode(raw.subarray(0, end));
+      try { value = decoder.decode(raw.subarray(0, end)); }
+      catch { throw new Error(`الحقل ${index} (${key}): قيمة النص ليست UTF-8 صالحة؛ أُوقف التحليل بدلاً من استبدال الأحرف بصمت.`); }
       type = "string";
     } else if (format === 0x0402) {
       if (raw.length !== 4) throw new Error(`الحقل ${index} (${key}): يجب أن يكون العدد 4 بايت.`);
