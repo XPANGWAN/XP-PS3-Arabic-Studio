@@ -8,7 +8,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - Independent game projects stored locally in the browser.
 - Translation editor with automatic local persistence.
 - Staged TXT / JSON / CSV import with a review preview and explicit confirmation before adding entries.
-- SubRip (`.srt`) subtitle import and export with cue numbering and timing preserved, plus Arabic TXT export and a live translation-completion indicator.
+- SubRip (`.srt`) subtitle import and export with cue numbering and timing preserved; GNU gettext (`.po`) singular-message import/export; Arabic TXT export and a live translation-completion indicator.
 - Project JSON import/export and translation CSV import/export.
 - Placeholder-token comparison to flag likely broken variables during translation.
 - First-pass inspection for JSON, XML, TXT, CSV and SRT.
