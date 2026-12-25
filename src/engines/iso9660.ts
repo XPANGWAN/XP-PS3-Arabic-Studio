@@ -39,7 +39,7 @@ async function rootOf(file:File){
   if(String.fromCharCode(...b.subarray(1,6))!=="CD001"||b[6]!==1)continue;if(b[0]===255)break;if(b[0]!==1)continue;
   const block=le16(b,128),sectors=le32(b,80);if(block!==SECTOR)bad("يدعم محرك ISO-9660 كتل 2048 بايت فقط.");
   if(!sectors||sectors>total)bad("حجم ISO المعلن يتجاوز حجم الملف.");
-  const root=parseRecord(b,156,190);if(!root||!root.isDirectory)bad("سجل مجلد ISO الرئيسي غير صالح.");
+  const root=parseRecord(b,156,190);if(!root||!root.isDirectory)return bad("سجل مجلد ISO الرئيسي غير صالح.");
   if(root.extent+Math.ceil(root.size/SECTOR)>sectors)bad("مجلد ISO الرئيسي يتجاوز حدود الصورة.");
   return {root,volumeId:new TextDecoder("ascii").decode(b.subarray(40,72)).replace(/[\x00 ]+$/g,""),sectors};
  }return bad("لم يتم العثور على Primary Volume Descriptor صالح لـ ISO-9660.");
