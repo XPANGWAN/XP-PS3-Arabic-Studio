@@ -116,7 +116,6 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(items["param-sfo"], "ready-read-only")
         self.assertEqual(items["psarc-rebuild"], "experimental-zlib")
         self.assertEqual(items["pkg-build"], "experimental-debug-patch")
-        self.assertEqual(items["psarc-rebuild"], "not-implemented")
 
 
 if __name__ == "__main__":
