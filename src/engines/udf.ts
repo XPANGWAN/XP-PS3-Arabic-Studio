@@ -34,11 +34,11 @@ async function readFE(file:File,total:number,lv:LV,parts:Part[],icb:Icb):Promise
  const sector=part.start+icb.location;if(sector>=total)return{status:"outside-image",fileType:0,size:0,adType:0,ads:[]};
  return parseFE(await read(file,sector),icb);
 }
-async function directoryData(file:File,total:number,lv:LV,parts:Part[],icb:Icb,fe:FE):Promise<Uint8Array>{
+async function directoryData(file:File,total:number,lv:LV,parts:Part[],fe:FE):Promise<Uint8Array>{
  if(fe.size>MAX_DIR)bad("مجلد UDF يتجاوز حد 4 MiB.");
  if(fe.adType===3)return fe.embedded||new Uint8Array();
  const chunks:Uint8Array[]=[];let remain=fe.size;
- for(const ad of fe.ads){if(remain<=0)break;if(ad.type!==0)bad("امتداد مجلد UDF غير مسجل أو متقطع غير مدعوم.");const part=resolvePart(ad.partition,lv,parts);if(!part)bad("خريطة قسم UDF غير مدعومة.");const avail=ad.recorded, n=Math.min(avail,remain);const blocks=Math.ceil(n/SECTOR);if(ad.location+blocks>part.length)bad("امتداد مجلد UDF يتجاوز القسم.");const sector=part.start+ad.location;if(sector+blocks>total)bad("امتداد مجلد UDF خارج الصورة.");chunks.push((await read(file,sector,blocks)).subarray(0,n));remain-=n;}
+ for(const ad of fe.ads){if(remain<=0)break;if(ad.type!==0)bad("امتداد مجلد UDF غير مسجل أو متقطع غير مدعوم.");const resolved=resolvePart(ad.partition,logicalVolume,parts);if(!resolved)bad("خريطة قسم UDF غير مدعومة.");const part=resolved as Part;const avail=ad.recorded, n=Math.min(avail,remain);const blocks=Math.ceil(n/SECTOR);if(ad.location+blocks>part.length)bad("امتداد مجلد UDF يتجاوز القسم.");const sector=part.start+ad.location;if(sector+blocks>total)bad("امتداد مجلد UDF خارج الصورة.");chunks.push((await read(file,sector,blocks)).subarray(0,n));remain-=n;}
  if(remain)bad("امتدادات مجلد UDF لا تغطي الحجم المعلن.");const out=new Uint8Array(fe.size);let p=0;for(const c of chunks){out.set(c,p);p+=c.length;}return out;
 }
 function parseFids(data:Uint8Array,base:number){const out:Array<{name:string;directory:boolean;deleted:boolean;parent:boolean;icb:Icb}>=[];
@@ -50,7 +50,7 @@ function parseFids(data:Uint8Array,base:number){const out:Array<{name:string;dir
  }return out;}
 async function walk(file:File,total:number,lv:LV,parts:Part[],icb:Icb,fe:FE,depth:number,visited:Set<string>,budget:{n:number}):Promise<UdfItem[]>{
  const key=icb.partition+":"+icb.location;if(visited.has(key)||depth>MAX_DEPTH)return[];visited.add(key);
- const data=await directoryData(file,total,lv,parts,icb,fe),raw=parseFids(data,icb.location),items:UdfItem[]=[];
+ const data=await directoryData(file,total,lv,parts,fe),raw=parseFids(data,icb.location),items:UdfItem[]=[];
  for(const x of raw){if(++budget.n>MAX_ENTRIES)break;const child=await readFE(file,total,lv,parts,x.icb);const item:UdfItem={name:x.name,is_directory:x.directory,is_deleted:x.deleted,is_parent:x.parent,icb:x.icb,file_entry_status:child.status,file_type:child.fileType,size:child.size};
  if(x.directory&&!x.deleted&&!x.parent&&child.status==="parsed"&&child.fileType===4&&depth<MAX_DEPTH)item.children=await walk(file,total,lv,parts,x.icb,child,depth+1,visited,budget);
  items.push(item);}
@@ -74,12 +74,12 @@ export async function inspectUdf(file:File):Promise<UdfInspection>{
  if(end<=SECTOR&&mapCount<=mapLen/2)for(let i=0;i<mapCount&&p+2<=end;i++){const mt=b[p],ml=b[p+1];if(ml<2||p+ml>end)break;if(mt===1&&ml===6)maps.push({kind:"type1",partition:u16(b,p+4)});else maps.push({kind:"unsupported",partition:-1});p+=ml;}
  lv={blockSize,fsd:{length,type,location,partition},maps};}}
  if(!lv||lv.blockSize!==SECTOR||lv.fsd.type!==0)bad("بنية Logical Volume أو File Set Descriptor غير مدعومة.");
- const part=resolvePart(lv.fsd.partition,lv,parts);if(!part||lv.fsd.location>=part.length)bad("تعذر تحديد قسم UDF الذي يحتوي File Set Descriptor.");
+ const logicalVolume=lv as LV;const resolvedPart=resolvePart(logicalVolume.fsd.partition,logicalVolume,parts);if(!resolvedPart||logicalVolume.fsd.location>=resolvedPart.length)bad("تعذر تحديد قسم UDF الذي يحتوي File Set Descriptor.");const part=resolvedPart as Part;
  const fsdSector=part.start+lv.fsd.location;if(fsdSector>=total)bad("File Set Descriptor خارج الصورة.");
- const fsd=await read(file,fsdSector);if(tag(fsd,lv.fsd.location)!==256)bad("File Set Descriptor غير صالح.");
+ const fsd=await read(file,fsdSector);if(tag(fsd,logicalVolume.fsd.location)!==256)bad("File Set Descriptor غير صالح.");
  const word=u32(fsd,400),root:Icb={length:word&0x3fffffff,type:word>>>30,location:u32(fsd,404),partition:u16(fsd,408)};
- const rootFE=await readFE(file,total,lv,parts,root);if(rootFE.status!=="parsed"||rootFE.fileType!==4)bad("تعذر قراءة مدخل مجلد UDF الرئيسي.");
- const files=await walk(file,total,lv,parts,root,rootFE,0,new Set(),{n:0});
+ const rootFE=await readFE(file,total,logicalVolume,parts,root);if(rootFE.status!=="parsed"||rootFE.fileType!==4)bad("تعذر قراءة مدخل مجلد UDF الرئيسي.");
+ const files=await walk(file,total,logicalVolume,parts,root,rootFE,0,new Set(),{n:0});
  return{detected:true,revision,volume_identifier:volume,logical_volume_identifier:logical,files,warnings,sectors:total};
 }
 export async function extractUdfFile(file:File,path:string):Promise<Uint8Array>{
@@ -88,13 +88,13 @@ export async function extractUdfFile(file:File,path:string):Promise<Uint8Array>{
  // Resolve filesystem metadata again with the same validated descriptor path.
  const total=inspection.sectors;const anchors=[256,...(total>257?[total-256]:[])];let ext:{length:number;location:number}|null=null;
  for(const s of anchors){const b=await read(file,s);if(tag(b,s)===2){ext={length:u32(b,16),location:u32(b,20)};break;}}
- if(!ext)bad("Anchor UDF غير موجود.");let lv:LV|null=null;const parts:Part[]=[];
- for(let i=0;i<Math.min(Math.ceil(ext.length/SECTOR),2048);i++){const b=await read(file,ext.location+i),id=tag(b,ext.location+i);if(id===8)break;if(id===5)parts.push({number:u16(b,22),start:u32(b,188),length:u32(b,192)});if(id===6){const word=u32(b,248),mapLen=u32(b,264),mapCount=u32(b,268),maps:Map1[]=[];let p=440,end=440+mapLen;for(let j=0;j<mapCount&&p+2<=end&&end<=SECTOR;j++){const mt=b[p],ml=b[p+1];if(ml<2||p+ml>end)break;if(mt===1&&ml===6)maps.push({kind:"type1",partition:u16(b,p+4)});p+=ml;}lv={blockSize:u32(b,212),fsd:{length:word&0x3fffffff,type:word>>>30,location:u32(b,252),partition:u16(b,256)},maps};}}
- if(!lv)bad("Logical Volume UDF غير موجود.");const fp=resolvePart(lv.fsd.partition,lv,parts);if(!fp)bad("قسم FSD غير موجود.");const fsd=await read(file,fp.start+lv.fsd.location),rw=u32(fsd,400),root:Icb={length:rw&0x3fffffff,type:rw>>>30,location:u32(fsd,404),partition:u16(fsd,408)},rootFE=await readFE(file,total,lv,parts,root);
- let entries=await walk(file,total,lv,parts,root,rootFE,0,new Set(),{n:0}),selected:UdfItem|undefined;
+ if(!ext)bad("Anchor UDF غير موجود.");const extentValue=ext as {length:number;location:number};let lv:LV|null=null;const parts:Part[]=[];
+ for(let i=0;i<Math.min(Math.ceil(extentValue.length/SECTOR),2048);i++){const b=await read(file,extentValue.location+i),id=tag(b,ext.location+i);if(id===8)break;if(id===5)parts.push({number:u16(b,22),start:u32(b,188),length:u32(b,192)});if(id===6){const word=u32(b,248),mapLen=u32(b,264),mapCount=u32(b,268),maps:Map1[]=[];let p=440,end=440+mapLen;for(let j=0;j<mapCount&&p+2<=end&&end<=SECTOR;j++){const mt=b[p],ml=b[p+1];if(ml<2||p+ml>end)break;if(mt===1&&ml===6)maps.push({kind:"type1",partition:u16(b,p+4)});else maps.push({kind:"unsupported",partition:-1});p+=ml;}lv={blockSize:u32(b,212),fsd:{length:word&0x3fffffff,type:word>>>30,location:u32(b,252),partition:u16(b,256)},maps};}}
+ if(!lv)bad("Logical Volume UDF غير موجود.");const logicalVolume=lv as LV;const resolvedFsdPart=resolvePart(logicalVolume.fsd.partition,logicalVolume,parts);if(!resolvedFsdPart)bad("قسم FSD غير موجود.");const fp=resolvedFsdPart as Part;const fsd=await read(file,fp.start+logicalVolume.fsd.location),rw=u32(fsd,400),root:Icb={length:rw&0x3fffffff,type:rw>>>30,location:u32(fsd,404),partition:u16(fsd,408)},rootFE=await readFE(file,total,logicalVolume,parts,root);
+ let entries=await walk(file,total,logicalVolume,parts,root,rootFE,0,new Set(),{n:0}),selected:UdfItem|undefined;
  const components=path.split("/");for(let i=0;i<components.length;i++){selected=entries.find(e=>e.name===components[i]&&!e.is_deleted&&!e.is_parent);if(!selected)bad("الملف المطلوب غير موجود داخل UDF.");if(i<components.length-1){if(!selected.is_directory||!selected.children)bad("أحد مكونات المسار ليس مجلداً.");entries=selected.children;}}
- if(!selected||selected.is_directory||selected.file_entry_status!=="parsed"||selected.file_type!==5)bad("المسار لا يشير إلى ملف UDF عادي صالح.");
- const fe=await readFE(file,total,lv,parts,selected.icb);if(fe.size>MAX_FILE)bad("الملف يتجاوز حد استخراج UDF البالغ 32 MiB.");
+ if(!selected||selected.is_directory||selected.file_entry_status!=="parsed"||selected.file_type!==5)bad("المسار لا يشير إلى ملف UDF عادي صالح.");const selectedFile=selected as UdfItem;
+ const fe=await readFE(file,total,logicalVolume,parts,selectedFile.icb);if(fe.size>MAX_FILE)bad("الملف يتجاوز حد استخراج UDF البالغ 32 MiB.");
  if(fe.adType===3)return fe.embedded||new Uint8Array();if(![0,1,2].includes(fe.adType))bad("نوع Allocation Descriptor غير مدعوم.");
  const chunks:Uint8Array[]=[];let remain=fe.size;
  for(const ad of fe.ads){if(remain<=0)break;if(ad.type!==0)bad("الامتدادات المتقطعة أو غير المسجلة غير مدعومة.");const part=resolvePart(ad.partition,lv,parts);if(!part)bad("قسم امتداد الملف غير موجود.");const avail=fe.adType===2?ad.information:ad.length,n=Math.min(avail,remain);if(n<=0)continue;const blocks=Math.ceil(n/SECTOR);if(ad.location+blocks>part.length)bad("امتداد الملف يتجاوز حدود القسم.");const sector=part.start+ad.location;if(sector+blocks>total)bad("امتداد الملف خارج الصورة.");chunks.push((await read(file,sector,blocks)).subarray(0,n));remain-=n;}
