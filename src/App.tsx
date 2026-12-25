@@ -265,7 +265,7 @@ export default function App() {
       const raw = await file.text();
       let imported: Entry[] = [];
       if (file.name.toLowerCase().endsWith(".json")) {
-        const parsed: unknown = JSON.parse(raw.replace(/^\\uFEFF/, ""));
+        const parsed: unknown = JSON.parse(raw.replace(/^\uFEFF/, ""));
         const rows = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray((parsed as { entries?: unknown }).entries) ? (parsed as { entries: unknown[] }).entries : [];
         imported = rows.map((row): Entry | null => {
           if (typeof row === "string" && row.trim()) return { id: uid(), source: row, translated: "", note: "" };
@@ -277,7 +277,7 @@ export default function App() {
           return null;
         }).filter((entry): entry is Entry => entry !== null);
       } else {
-        imported = raw.replace(/^\\uFEFF/, "").split(/\\r?\\n/).filter(line => line.trim().length > 0).map(source => ({ id: uid(), source, translated: "", note: "" }));
+        imported = raw.replace(/^\uFEFF/, "").split(/\r?\n/).filter(line => line.trim().length > 0).map(source => ({ id: uid(), source, translated: "", note: "" }));
       }
       if (!imported.length) throw new Error("empty");
       if (active.entries.length + imported.length > 10000) throw new Error("limit");
