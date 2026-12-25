@@ -286,6 +286,147 @@ def _inspect_file_set_descriptor(
     return result
 
 
+
+def _inspect_root_file_entry(
+    stream: BinaryIO,
+    total_sectors: int,
+    logical_volume: dict,
+    partitions: list[dict],
+    root_icb: dict,
+) -> dict:
+    result = {"status": "not-read", "warnings": [], "allocation_descriptors": []}
+    if root_icb["extent_type"] != 0:
+        result["status"] = "unsupported-extent-type"
+        result["warnings"].append("Root directory ICB is not a normal recorded extent")
+        return result
+    if root_icb["length_bytes"] < SECTOR_SIZE or root_icb["length_bytes"] > MAX_VDS_BYTES:
+        result["status"] = "invalid-extent-length"
+        result["warnings"].append("Root directory ICB extent length is outside supported bounds")
+        return result
+    if logical_volume["logical_block_size"] != SECTOR_SIZE:
+        result["status"] = "unsupported-logical-block-size"
+        result["warnings"].append("Only 2048-byte logical blocks are currently supported")
+        return result
+
+    map_index = root_icb["partition_reference"]
+    maps = logical_volume.get("partition_maps", [])
+    if map_index >= len(maps) or maps[map_index].get("kind") != "type-1-physical":
+        result["status"] = "unsupported-partition-map"
+        result["warnings"].append("Root directory ICB does not resolve through a Type 1 partition map")
+        return result
+    partition_number = maps[map_index]["partition_number"]
+    partition = next((item for item in partitions if item["partition_number"] == partition_number), None)
+    if partition is None:
+        result["status"] = "unresolved-partition"
+        result["warnings"].append("No Partition Descriptor matches the root directory ICB")
+        return result
+
+    location = root_icb["location_block"]
+    if location >= partition["partition_length_sectors"]:
+        result["status"] = "extent-outside-partition"
+        result["warnings"].append("Root directory ICB location exceeds its partition")
+        return result
+    physical_sector = partition["partition_start_sector"] + location
+    if physical_sector >= total_sectors:
+        result["status"] = "extent-outside-image"
+        result["warnings"].append("Root directory ICB points outside the image")
+        return result
+
+    block = _read_sector(stream, physical_sector, total_sectors)
+    if block is None:
+        result["status"] = "short-read"
+        result["warnings"].append("Root directory ICB sector could not be read")
+        return result
+    tag = _descriptor_tag(block)
+    if not tag or not tag.get("valid") or tag.get("tag_id") not in (261, 266):
+        result["status"] = "invalid-file-entry-tag"
+        result["warnings"].append("Root directory ICB is not a valid File Entry or Extended File Entry")
+        return result
+    if not tag.get("descriptor_crc_valid"):
+        result["status"] = "invalid-descriptor-crc"
+        result["warnings"].append("Root directory File Entry CRC validation failed")
+        return result
+    if tag.get("location") != location:
+        result["status"] = "tag-location-mismatch"
+        result["warnings"].append("Root directory File Entry tag location does not match its logical block")
+        return result
+
+    is_extended = tag["tag_id"] == 266
+    ea_length_offset, ad_length_offset, data_start = (208, 212, 216) if is_extended else (168, 172, 176)
+    information_length = struct.unpack_from("<Q", block, 56)[0]
+    logical_blocks_recorded = struct.unpack_from("<Q", block, 72 if is_extended else 64)[0]
+    ea_length = struct.unpack_from("<I", block, ea_length_offset)[0]
+    ad_length = struct.unpack_from("<I", block, ad_length_offset)[0]
+    flags = struct.unpack_from("<H", block, 30)[0]
+    allocation_type = flags & 0x7
+    if data_start + ea_length + ad_length > SECTOR_SIZE:
+        result["status"] = "descriptor-fields-out-of-bounds"
+        result["warnings"].append("Extended attributes and allocation descriptors exceed the descriptor block")
+        return result
+
+    result.update({
+        "status": "parsed",
+        "kind": "extended-file-entry" if is_extended else "file-entry",
+        "physical_sector": physical_sector,
+        "logical_block": location,
+        "file_type": block[25],
+        "information_length": information_length,
+        "logical_blocks_recorded": logical_blocks_recorded,
+        "allocation_descriptor_type": allocation_type,
+        "extended_attributes_length": ea_length,
+        "allocation_descriptors_length": ad_length,
+    })
+
+    if allocation_type == 3:
+        if information_length > ad_length:
+            result["status"] = "invalid-embedded-data-length"
+            result["warnings"].append("Embedded information length exceeds its allocation descriptor area")
+            return result
+        result["embedded_data_length"] = information_length
+        result["allocation_descriptor_count"] = 0
+        return result
+
+    descriptor_sizes = {0: 8, 1: 16, 2: 20}
+    descriptor_size = descriptor_sizes.get(allocation_type)
+    if descriptor_size is None or ad_length % descriptor_size:
+        result["status"] = "unsupported-allocation-descriptor-type"
+        result["warnings"].append("Allocation descriptor type or table length is unsupported")
+        return result
+    count = ad_length // descriptor_size
+    if count > 1024:
+        result["status"] = "allocation-descriptor-limit"
+        result["warnings"].append("Allocation descriptor count exceeds the safety limit")
+        return result
+
+    cursor = data_start + ea_length
+    for index in range(count):
+        if allocation_type == 0:  # Short Allocation Descriptor
+            extent_word, extent_location = struct.unpack_from("<II", block, cursor)
+            partition_ref = map_index
+            descriptor = {"type": "short", "length_bytes": extent_word & 0x3FFFFFFF,
+                          "extent_type": extent_word >> 30, "location_block": extent_location,
+                          "partition_reference": partition_ref}
+        elif allocation_type == 1:  # Long Allocation Descriptor
+            extent_word, extent_location, partition_ref = struct.unpack_from("<IIH", block, cursor)
+            descriptor = {"type": "long", "length_bytes": extent_word & 0x3FFFFFFF,
+                          "extent_type": extent_word >> 30, "location_block": extent_location,
+                          "partition_reference": partition_ref}
+        else:  # Extended Allocation Descriptor
+            extent_word, recorded_length, information_length_ad, extent_location, partition_ref = struct.unpack_from(
+                "<IIIIH", block, cursor
+            )
+            descriptor = {"type": "extended", "length_bytes": extent_word & 0x3FFFFFFF,
+                          "extent_type": extent_word >> 30, "recorded_length_bytes": recorded_length,
+                          "information_length_bytes": information_length_ad,
+                          "location_block": extent_location, "partition_reference": partition_ref}
+        descriptor["index"] = index
+        result["allocation_descriptors"].append(descriptor)
+        cursor += descriptor_size
+    result["allocation_descriptor_count"] = count
+    result["warnings"].append("External directory extents are listed but not read or traversed")
+    return result
+
+
 def inspect_disc_image(stream: BinaryIO) -> dict:
     """Inspect a seekable image stream without loading the full image into RAM."""
     try:
@@ -397,4 +538,10 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
             result["udf"]["file_set_descriptor"] = _inspect_file_set_descriptor(
                 stream, total_sectors, logical_volume, result["udf"]["partition_descriptors"]
             )
+            fsd = result["udf"]["file_set_descriptor"]
+            if fsd.get("status") == "parsed":
+                result["udf"]["root_directory_file_entry"] = _inspect_root_file_entry(
+                    stream, total_sectors, logical_volume, result["udf"]["partition_descriptors"],
+                    fsd["root_directory_icb"]
+                )
     return result
