@@ -58,11 +58,11 @@ function range(bytes:Uint8Array,offset:number,length:number):Uint8Array{
 async function inflateBlock(block:Uint8Array,expected:number):Promise<Uint8Array>{
   if(typeof DecompressionStream==="undefined")fail("هذا المتصفح لا يدعم فك ضغط Zlib محلياً.");
   try{
-    const stream=new Blob([block]).stream().pipeThrough(new DecompressionStream("deflate"));
+    const safeBlock = block.slice();\n    const stream=new Blob([safeBlock.buffer as ArrayBuffer]).stream().pipeThrough(new DecompressionStream("deflate"));
     const result=new Uint8Array(await new Response(stream).arrayBuffer());
     if(result.length!==expected)fail("حجم كتلة Zlib بعد فك الضغط غير متوقع.");
     return result;
-  }catch(error){if(error instanceof Error&&error.message.includes("حجم كتلة"))throw error;fail("كتلة Zlib تالفة أو غير مدعومة.");}
+  }catch(error){if(error instanceof Error&&error.message.includes("حجم كتلة"))throw error;return fail("كتلة Zlib تالفة أو غير مدعومة.");}
 }
 async function extractEntry(archive:Archive,entry:Entry,maxBytes=MAX_PSARC_ENTRY_BYTES):Promise<Uint8Array>{
   if(entry.size>maxBytes)fail("حجم الملف يتجاوز حد الاستخراج 64 MiB.");
@@ -122,7 +122,7 @@ async function parse(input:ArrayBuffer):Promise<Archive>{
   const manifest=await extractEntry(archive,provisional[0],MAX_MANIFEST_BYTES);
   let names:string[];
   try{names=new TextDecoder("utf-8",{fatal:true}).decode(manifest).split(/\r?\n/);}
-  catch{fail("قائمة أسماء PSARC ليست UTF-8 صالحاً.");}
+  catch{return fail("قائمة أسماء PSARC ليست UTF-8 صالحاً.");}
   if(names.length!==count-1||names.some(n=>!n))fail("عدد مسارات قائمة PSARC لا يطابق جدول الملفات.");
   const seen=new Set<string>(),entries:Entry[]=[];
   for(let i=1;i<provisional.length;i++){
