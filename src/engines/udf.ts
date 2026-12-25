@@ -61,7 +61,7 @@ export async function inspectUdf(file:File):Promise<UdfInspection>{
  const warnings:string[]=[],recognition:string[]=[];
  for(let s=16;s<Math.min(total,48);s++){const b=await read(file,s);const id=new TextDecoder().decode(b.subarray(1,6));if(["BEA01","NSR02","NSR03","TEA01"].includes(id))recognition.push(id);}
  const revision=recognition.includes("NSR03")?"NSR03":recognition.includes("NSR02")?"NSR02":null;
- const anchors=[256,...(total>257?[total-256]:[])];let extent:{length:number;location:number}|null=null;
+ const anchors=[256,...(total>257?[total-256,total-1]:[])];let extent:{length:number;location:number}|null=null;
  for(const s of [...new Set(anchors)]){const b=await read(file,s);if(tag(b,s)===2){extent={length:u32(b,16),location:u32(b,20)};break;}}
  if(!revision||!extent)return{detected:!!revision,revision,volume_identifier:"",logical_volume_identifier:"",files:[],warnings:["لم يتم العثور على تسلسل UDF أو Anchor صالح."],sectors:total};
  if(extent.length<=0||extent.length>MAX_VDS||extent.location+Math.ceil(extent.length/SECTOR)>total)bad("نطاق VDS في UDF غير صالح أو خارج الصورة.");
@@ -86,7 +86,7 @@ export async function extractUdfFile(file:File,path:string):Promise<Uint8Array>{
  if(!path||path.length>1024||path.startsWith("/")||path.includes("\\")||path.split("/").some(p=>!p||p==="."||p===".."||p.length>255))bad("مسار استخراج UDF غير صالح.");
  const inspection=await inspectUdf(file);if(!inspection.detected)bad("لم يتم العثور على نظام UDF مدعوم.");
  // Resolve filesystem metadata again with the same validated descriptor path.
- const total=inspection.sectors;const anchors=[256,...(total>257?[total-256]:[])];let ext:{length:number;location:number}|null=null;
+ const total=inspection.sectors;const anchors=[256,...(total>257?[total-256,total-1]:[])];let ext:{length:number;location:number}|null=null;
  for(const s of anchors){const b=await read(file,s);if(tag(b,s)===2){ext={length:u32(b,16),location:u32(b,20)};break;}}
  if(!ext)bad("Anchor UDF غير موجود.");const extentValue=ext as {length:number;location:number};let lv:LV|null=null;const parts:Part[]=[];
  for(let i=0;i<Math.min(Math.ceil(extentValue.length/SECTOR),2048);i++){const b=await read(file,extentValue.location+i),id=tag(b,extentValue.location+i);if(id===8)break;if(id===5)parts.push({number:u16(b,22),start:u32(b,188),length:u32(b,192)});if(id===6){const word=u32(b,248),mapLen=u32(b,264),mapCount=u32(b,268),maps:Map1[]=[];let p=440,end=440+mapLen;for(let j=0;j<mapCount&&p+2<=end&&end<=SECTOR;j++){const mt=b[p],ml=b[p+1];if(ml<2||p+ml>end)break;if(mt===1&&ml===6)maps.push({kind:"type1",partition:u16(b,p+4)});else maps.push({kind:"unsupported",partition:-1});p+=ml;}lv={blockSize:u32(b,212),fsd:{length:word&0x3fffffff,type:word>>>30,location:u32(b,252),partition:u16(b,256)},maps};}}
