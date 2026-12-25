@@ -91,6 +91,33 @@ class ApiTests(unittest.TestCase):
         changed, _ = extract_psarc_file(io.BytesIO(rebuilt.content), "USRDIR/text/menu.txt")
         self.assertEqual(changed, "ترجمة".encode("utf-8"))
 
+
+    def test_psarc_endpoints_return_422_for_malformed_archives(self):
+        invalid_archive = b"NOPE" + bytes(64)
+        inspected = self.client.post(
+            "/api/v1/inspect-psarc",
+            files={"file": ("invalid.psarc", invalid_archive, "application/octet-stream")},
+        )
+        self.assertEqual(inspected.status_code, 422)
+
+        extracted = self.client.post(
+            "/api/v1/extract-psarc-file",
+            data={"path": "USRDIR/a.txt"},
+            files={"file": ("invalid.psarc", invalid_archive, "application/octet-stream")},
+        )
+        self.assertEqual(extracted.status_code, 422)
+
+        rebuilt = self.client.post(
+            "/api/v1/rebuild-psarc",
+            data={"paths": ["USRDIR/a.txt"]},
+            files=[
+                ("archive", ("invalid.psarc", invalid_archive, "application/octet-stream")),
+                ("files", ("a.txt", b"translation", "application/octet-stream")),
+            ],
+        )
+        self.assertEqual(rebuilt.status_code, 422)
+
+
     def test_extract_endpoint_rejects_image_without_supported_udf(self):
         response = self.client.post(
             "/api/v1/extract-disc-file",

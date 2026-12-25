@@ -375,7 +375,7 @@ async def extract_psarc_file_endpoint(
         file.file.seek(0, 2)
         size = file.file.tell()
         if size > MAX_ARCHIVE_BYTES:
-            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 256 MiB limit")
+            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 300 MiB limit")
         file.file.seek(0)
         payload, filename = await run_in_threadpool(extract_psarc_file, file.file, path)
         encoded_name = quote(filename, safe="")
@@ -402,7 +402,7 @@ async def rebuild_psarc_endpoint(
         archive.file.seek(0, 2)
         archive_size = archive.file.tell()
         if archive_size > MAX_ARCHIVE_BYTES:
-            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 256 MiB limit")
+            raise HTTPException(status_code=413, detail="PSARC archive exceeds the 300 MiB limit")
         archive.file.seek(0)
         if len(paths) != len(files) or len(files) > 500:
             raise HTTPException(status_code=422, detail="Replacement paths and files must match (maximum 500)")
