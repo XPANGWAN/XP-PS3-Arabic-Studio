@@ -2,11 +2,16 @@
 
 ## Layers
 
-- `src/`: React web interface and local project workflow.
-- `backend/app/`: FastAPI service, bounded UDF extraction, common PSARC extraction/rebuild, and restricted debug GameData patch-PKG writer.
+- `src/`: React web interface, local project workflow, and browser-side format engines.
+- `src/engines/`: TypeScript implementations that run inside the user's browser without a server.
+- `backend/app/`: retained Python reference implementation and optional API service during the migration; it is not executed by GitHub Pages.
 - Future `engines/`: isolated format adapters (ISO/UDF, SFO, PSARC, text resources, fonts).
 - `backend/tests/`: API contract tests.
 - `.github/workflows/`: frontend build and backend test automation.
+
+## GitHub-only processing migration
+
+The target deployment is static GitHub Pages plus browser-side processing. GitHub Actions builds and tests the static app; Actions runners are temporary CI workers and must not be treated as a permanent API server. Format engines are migrated incrementally and independently. PARAM.SFO is the first browser-side engine in `src/engines/sfo.ts`; it performs bounded, read-only parsing without uploading the file. Next priorities are common PSARC inspection/extraction/rebuild, then bounded ISO/UDF inspection/extraction, and finally the restricted debug GameData PKG writer. The Python implementations remain intact as parity references until each browser engine has matching fixtures and regression coverage. Do not advertise a migrated capability as ready before tests pass in both the engine and the deployed site.
 
 ## Project data
 

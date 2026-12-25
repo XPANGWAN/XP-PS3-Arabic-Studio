@@ -1,8 +1,8 @@
-# Deploy the processing API
+# Optional legacy API deployment (not required for the GitHub-only target)
 
-The GitHub Pages site is static. ISO/UDF extraction, PSARC rebuilding, and PKG generation require the separate FastAPI service in `backend/`.
+This guide describes the optional Python API fallback only. The project's target is GitHub-only browser processing. PARAM.SFO already runs locally; the other Python operations still need browser-side replacements. Do not create this service unless you explicitly choose to use the temporary API fallback.
 
-## Deploy from a phone using Render
+## Optional Render fallback
 
 1. Open [Render Blueprints](https://dashboard.render.com/blueprints) and sign in with GitHub.
 2. Create a Blueprint instance and select `XPANGWAN/XP-PS3-Arabic-Studio`.

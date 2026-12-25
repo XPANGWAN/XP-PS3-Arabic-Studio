@@ -13,7 +13,7 @@ A fresh web application foundation for managing PlayStation 3 Arabic-localizatio
 - Game-resource workspace with UTF-8 / BOM-marked UTF-16LE/BE text editing, plus small binary resource preservation and export.
 - Experimental single-file extraction from supported UDF Type 1 recorded or embedded extents.
 - Restricted debug GameData patch-PKG builder for replacement files under a game’s `USRDIR` folder.
-- Bounds-checked, read-only PARAM.SFO parser in the separate FastAPI service.
+- Bounds-checked, read-only PARAM.SFO parser running locally in the browser (no API service or upload required).
 - Experimental read-only ISO-9660/UDF parser module: descriptor validation, Type 1 partition mapping, FSD/root ICB inspection, File Entry metadata, FID names, and bounded directory listing with loop/depth limits.
 - GitHub Actions checks for frontend, backend, and Pages deployment.
 
