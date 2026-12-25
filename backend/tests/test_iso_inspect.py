@@ -83,9 +83,18 @@ class DiscImageInspectionTests(unittest.TestCase):
         udf = result["udf"]
         self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
         self.assertEqual(udf["primary_volume_descriptors"][0]["volume_sequence_number"], 1)
+        self.assertEqual(udf["primary_volume_descriptors"][0]["primary_volume_descriptor_number"], 1)
         self.assertEqual(udf["partition_descriptors"][0]["partition_start_sector"], 400)
         self.assertEqual(udf["partition_descriptors"][0]["partition_length_sectors"], 10000)
         self.assertEqual(udf["logical_volume_descriptors"][0]["logical_block_size"], SECTOR_SIZE)
+
+    def test_rejects_anchor_with_invalid_descriptor_crc(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        anchor = bytearray(make_udf_anchor())
+        anchor[16] ^= 1  # Keep the tag checksum intact but invalidate the descriptor CRC.
+        image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = anchor
+        result = inspect_disc_image(io.BytesIO(image))
+        self.assertFalse(result["udf"]["anchor_found"])
 
     def test_rejects_vds_extent_outside_image(self):
         image = bytearray(SECTOR_SIZE * 300)
