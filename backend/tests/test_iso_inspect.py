@@ -267,6 +267,10 @@ class DiscImageInspectionTests(unittest.TestCase):
 
     def test_extracts_embedded_udf_regular_file(self):
         image = bytearray(SECTOR_SIZE * 600)
+        vrs = memoryview(image)[16 * SECTOR_SIZE:19 * SECTOR_SIZE]
+        vrs[1:6] = b"BEA01"
+        vrs[SECTOR_SIZE + 1:SECTOR_SIZE + 6] = b"NSR03"
+        vrs[2 * SECTOR_SIZE + 1:2 * SECTOR_SIZE + 6] = b"TEA01"
         image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = make_udf_anchor()
         for index, tag_id in enumerate((1, 5, 6, 8)):
             sector = 300 + index
