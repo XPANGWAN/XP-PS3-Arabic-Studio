@@ -59,11 +59,11 @@ def make_file_set_descriptor():
 
 
 
-def make_root_file_entry():
+def make_root_file_entry(directory_length):
     block = bytearray(SECTOR_SIZE)
     block[25] = 4  # Directory
     struct.pack_into("<H", block, 30, 0)  # Short Allocation Descriptors
-    struct.pack_into("<Q", block, 56, SECTOR_SIZE)
+    struct.pack_into("<Q", block, 56, directory_length)
     struct.pack_into("<Q", block, 64, 1)
     struct.pack_into("<I", block, 168, 0)
     struct.pack_into("<I", block, 172, 8)
@@ -72,15 +72,29 @@ def make_root_file_entry():
     return bytes(block)
 
 
-def make_file_identifier_descriptor():
+def make_file_identifier_descriptor(name="GAME", characteristics=0, icb_location=5):
+    identifier = bytes((8,)) + name.encode("latin-1")
+    descriptor_length = 38 + len(identifier)
+    aligned_length = (descriptor_length + 3) & ~3
     block = bytearray(SECTOR_SIZE)
     struct.pack_into("<H", block, 16, 1)
-    block[18] = 0
-    block[19] = 5
-    struct.pack_into("<IIH", block, 20, SECTOR_SIZE, 5, 0)
+    block[18] = characteristics
+    block[19] = len(identifier)
+    struct.pack_into("<IIH", block, 20, SECTOR_SIZE, icb_location, 0)
     struct.pack_into("<H", block, 36, 0)
-    block[38:43] = bytes((8,)) + b"GAME"
-    set_tag(block, 257, 4, 28)
+    block[38:38 + len(identifier)] = identifier
+    set_tag(block, 257, 4, descriptor_length - 16)
+    return bytes(block[:aligned_length])
+
+
+def make_child_directory_file_entry():
+    block = bytearray(SECTOR_SIZE)
+    block[25] = 4
+    struct.pack_into("<H", block, 30, 3)  # Embedded allocation descriptors
+    struct.pack_into("<Q", block, 56, 0)
+    struct.pack_into("<I", block, 168, 0)
+    struct.pack_into("<I", block, 172, 0)
+    set_tag(block, 261, 5, 160)
     return bytes(block)
 
 
@@ -119,8 +133,10 @@ class DiscImageInspectionTests(unittest.TestCase):
             sector = 300 + index
             image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
         image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
-        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry()
-        image[404 * SECTOR_SIZE:405 * SECTOR_SIZE] = make_file_identifier_descriptor()
+        directory_data = make_file_identifier_descriptor() + make_file_identifier_descriptor("SUBDIR", 2, 5)
+        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry(len(directory_data))
+        image[404 * SECTOR_SIZE:404 * SECTOR_SIZE + len(directory_data)] = directory_data
+        image[405 * SECTOR_SIZE:406 * SECTOR_SIZE] = make_child_directory_file_entry()
         result = inspect_disc_image(io.BytesIO(image))
         udf = result["udf"]
         self.assertTrue(udf["main_volume_descriptor_sequence"]["complete"])
@@ -141,6 +157,8 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(udf["root_directory_file_entry"]["allocation_descriptor_count"], 1)
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["name"], "GAME")
         self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][0]["icb"]["location_block"], 5)
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["name"], "SUBDIR")
+        self.assertEqual(udf["root_directory_file_entry"]["directory_entries"][1]["children"], [])
 
     def test_rejects_anchor_with_invalid_descriptor_crc(self):
         image = bytearray(SECTOR_SIZE * 600)
