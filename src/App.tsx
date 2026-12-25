@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   Activity, Archive, ArrowDownToLine, ArrowUpFromLine, BookOpen, Check,
-  ChevronLeft, CircleHelp, Disc3, FileJson, FileText, FolderKanban,
+  ChevronLeft, CircleHelp, FileJson, FileText, FolderKanban,
   Gamepad2, HardDrive, Languages, LayoutDashboard, Menu, Plus, Search,
   ShieldCheck, Sparkles, Trash2, Upload, X
 } from "lucide-react";
