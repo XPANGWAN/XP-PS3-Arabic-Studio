@@ -117,6 +117,7 @@ const parsePo = (input: string): Entry[] => {
   for (const rawLine of input.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n")) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#")) continue;
+    if (line.startsWith("msgid_plural ")) { source = ""; translated = ""; field = null; continue; }
     const directive = /^(msgid|msgstr)(?:\[\d+\])?\s+("(?:\\\\.|[^"\\\\])*")$/.exec(line);
     if (directive) {
       if (directive[1] === "msgid") {
