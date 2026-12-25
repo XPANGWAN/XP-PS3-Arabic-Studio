@@ -25,6 +25,11 @@ const decodeTextBytes = (buffer: ArrayBuffer): { content: string; encoding: Text
   try { return { content: new TextDecoder(encoding, { fatal: true }).decode(bytes.subarray(offset)), encoding, bom }; }
   catch { return null; }
 };
+const readTextFile = async (file: File): Promise<string> => {
+  const decoded = decodeTextBytes(await file.arrayBuffer());
+  if (!decoded) throw new Error("encoding");
+  return decoded.content;
+};
 const encodeTextBytes = (resource: GameResource): Uint8Array => {
   const encoding = resource.encoding === "utf-16le" || resource.encoding === "utf-16be" ? resource.encoding : "utf-8";
   let body: Uint8Array;
@@ -348,7 +353,7 @@ export default function App() {
     if (!active) return;
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error("large");
-      const raw = await file.text();
+      const raw = await readTextFile(file);
       let imported: Entry[] = [];
       if (file.name.toLowerCase().endsWith(".po")) {
         imported = parsePo(raw);
@@ -386,21 +391,21 @@ export default function App() {
       }
       stageImport(file.name, imported);
     } catch (error) {
-      setNotice(error instanceof Error && error.message === "limit" ? "وصل المشروع إلى حد 10,000 مقطع ترجمة." : error instanceof Error && error.message === "large" ? "حجم الملف يتجاوز الحد المسموح (5 MiB)." : "تعذر قراءة الملف. TXT: سطر واحد لكل نص. JSON: مصفوفة نصوص أو كائنات source/text.");
+      setNotice(error instanceof Error && error.message === "limit" ? "وصل المشروع إلى حد 10,000 مقطع ترجمة." : error instanceof Error && error.message === "large" ? "حجم الملف يتجاوز الحد المسموح (5 MiB)." : error instanceof Error && error.message === "encoding" ? "ترميز الملف غير مدعوم. استخدم UTF-8 أو UTF-16 مع BOM." : "تعذر قراءة الملف. TXT: سطر واحد لكل نص. JSON: مصفوفة نصوص أو كائنات source/text.");
     }
   };
   const importCsv = async (file: File) => {
     if (!active) return;
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error("large");
-      const rows = parseCsv((await file.text()).replace(/^\\uFEFF/, ""));
+      const rows = parseCsv((await readTextFile(file)).replace(/^\\uFEFF/, ""));
       if (rows[0]?.[0]?.trim().toLowerCase() === "source") rows.shift();
       const imported = rows.filter(row => row[0]?.trim()).map(row => ({
         id: uid(), source: row[0] || "", translated: row[1] || "", note: row[2] || ""
       }));
       stageImport(file.name, imported);
     } catch (error) {
-      setNotice(error instanceof Error && error.message === "limit" ? "وصل المشروع إلى حد 10,000 مقطع ترجمة." : error instanceof Error && error.message === "large" ? "حجم الملف يتجاوز الحد المسموح (5 MiB)." : "تعذر قراءة CSV. تأكد من صحة علامات الاقتباس ووجود عمود source.");
+      setNotice(error instanceof Error && error.message === "limit" ? "وصل المشروع إلى حد 10,000 مقطع ترجمة." : error instanceof Error && error.message === "large" ? "حجم الملف يتجاوز الحد المسموح (5 MiB)." : error instanceof Error && error.message === "encoding" ? "ترميز CSV غير مدعوم. استخدم UTF-8 أو UTF-16 مع BOM." : "تعذر قراءة CSV. تأكد من صحة علامات الاقتباس ووجود عمود source.");
     }
   };
   const importResources = async (files: FileList | null) => {
