@@ -23,8 +23,14 @@ MAX_PKG_BUILD_REQUEST = MAX_TOTAL_BYTES + 2 * 1024 * 1024
 MAX_PSARC_REBUILD_REQUEST = MAX_ARCHIVE_BYTES + 128 * 1024 * 1024 + 2 * 1024 * 1024
 XP_API_KEY = os.getenv("XP_API_KEY", "").strip()
 XP_ENVIRONMENT = os.getenv("XP_ENVIRONMENT", "development").strip().lower()
-if XP_ENVIRONMENT == "production" and not XP_API_KEY:
-    raise RuntimeError("XP_API_KEY must be configured in production")
+XP_ALLOWED_ORIGINS = [origin.strip() for origin in os.getenv("XP_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
+if XP_ENVIRONMENT == "production":
+    if not XP_API_KEY:
+        raise RuntimeError("XP_API_KEY must be configured in production")
+    if not XP_ALLOWED_ORIGINS:
+        raise RuntimeError("XP_ALLOWED_ORIGINS must be configured in production")
+    if "*" in XP_ALLOWED_ORIGINS:
+        raise RuntimeError("Wildcard CORS origins are not allowed in production")
 
 
 class RequestBodyTooLarge(Exception):
@@ -233,10 +239,9 @@ CAPABILITIES = [
     Capability(id="pkg-build", status="experimental-debug-patch", description="Builds restricted debug GameData patch PKGs for installed CFW-oriented games; not retail full-game packages"),
 ]
 
-allowed_origins = [origin.strip() for origin in os.getenv("XP_ALLOWED_ORIGINS", "").split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=allowed_origins,
+    allow_origins=XP_ALLOWED_ORIGINS,
     allow_credentials=False,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type", "Authorization"],

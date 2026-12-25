@@ -109,6 +109,7 @@ class ProductionStartupGuardTests(unittest.TestCase):
         env = os.environ.copy()
         env["XP_ENVIRONMENT"] = "production"
         env["XP_API_KEY"] = ""
+        env["XP_ALLOWED_ORIGINS"] = "https://xpangwan.github.io"
         result = subprocess.run(
             [sys.executable, "-c", "import app.main"],
             cwd=backend_dir,
@@ -120,11 +121,47 @@ class ProductionStartupGuardTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("XP_API_KEY must be configured in production", result.stderr)
 
+
+    def test_production_startup_fails_without_allowed_origins(self):
+        backend_dir = Path(__file__).resolve().parents[1]
+        env = os.environ.copy()
+        env["XP_ENVIRONMENT"] = "production"
+        env["XP_API_KEY"] = "test-production-key"
+        env["XP_ALLOWED_ORIGINS"] = ""
+        result = subprocess.run(
+            [sys.executable, "-c", "import app.main"],
+            cwd=backend_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("XP_ALLOWED_ORIGINS must be configured in production", result.stderr)
+
+    def test_production_startup_rejects_wildcard_origin(self):
+        backend_dir = Path(__file__).resolve().parents[1]
+        env = os.environ.copy()
+        env["XP_ENVIRONMENT"] = "production"
+        env["XP_API_KEY"] = "test-production-key"
+        env["XP_ALLOWED_ORIGINS"] = "*"
+        result = subprocess.run(
+            [sys.executable, "-c", "import app.main"],
+            cwd=backend_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Wildcard CORS origins are not allowed in production", result.stderr)
+
     def test_production_startup_accepts_configured_api_key(self):
         backend_dir = Path(__file__).resolve().parents[1]
         env = os.environ.copy()
         env["XP_ENVIRONMENT"] = "production"
         env["XP_API_KEY"] = "test-production-key"
+        env["XP_ALLOWED_ORIGINS"] = "https://xpangwan.github.io"
         result = subprocess.run(
             [sys.executable, "-c", "import app.main"],
             cwd=backend_dir,
