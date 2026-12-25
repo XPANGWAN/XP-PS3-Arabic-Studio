@@ -3,7 +3,7 @@ export const MAX_PKG_FILES=500,MAX_PKG_FILE_BYTES=128*1024*1024,MAX_PKG_TOTAL_BY
 const fail=(m:string):never=>{throw new Error(m);};
 const align16=(n:number)=>Math.ceil(n/16)*16;
 const be=(v:DataView,p:number,n:number,bits:16|32|64)=>{if(bits===16)v.setUint16(p,n,false);else if(bits===32)v.setUint32(p,n,false);else v.setBigUint64(p,BigInt(n),false);};
-async function sha1(data:Uint8Array):Promise<Uint8Array>{return new Uint8Array(await crypto.subtle.digest("SHA-1",data));}
+async function sha1(data:Uint8Array):Promise<Uint8Array>{return new Uint8Array(await crypto.subtle.digest("SHA-1",data.slice().buffer as ArrayBuffer));}
 function keyContext(seed:Uint8Array):Uint8Array{
  if(seed.length!==16)fail("بذرة تشفير PKG غير صالحة.");
  const c=new Uint8Array(64);c.set(seed.subarray(0,8),0);c.set(seed.subarray(0,8),8);c.set(seed.subarray(8),16);c.set(seed.subarray(8),24);return c;
@@ -63,16 +63,16 @@ export async function buildDebugGameDataPatchPkg(titleId:string,files:Array<{pat
  for(const e of entries){table.set(e.name,cursor);cursor+=align16(e.name.length);}
  const dataSize=table.length+entries.reduce((n,e)=>n+align16(e.data.length),0),totalSize=dataSize+0x1a0;
  const contentId=new TextEncoder().encode("CUSTOM-"+titleId+"_00-0000000000000000");
- const packHeader=(qa:Uint8Array,license:Uint8Array,cid:Uint8Array)=>{
+ const packHeader=(qa:Uint8Array,license:Uint8Array)=>{
   const h=new Uint8Array(0x80),v=new DataView(h.buffer);
   be(v,0,0x7f504b47,32);be(v,4,0,16);be(v,6,1,16);be(v,8,0xc0,32);be(v,12,5,32);be(v,16,0x80,32);be(v,20,count,32);be(v,24,totalSize,64);be(v,32,0x140,64);be(v,40,dataSize,64);
   h.set(contentId,0x30);h.set(qa,0x60);h.set(license,0x70);return h;
  };
- const zeros16=new Uint8Array(16),emptyHeader=packHeader(zeros16,zeros16,new Uint8Array(0x30));
+ const zeros16=new Uint8Array(16),emptyHeader=packHeader(zeros16,zeros16);
  const qa=(await sha1(concat(table,emptyHeader,table))).subarray(0,16);
  const licenseContext=keyContext(qa);licenseContext.fill(255,56,64);
  const klicensee=await cryptAdvance(licenseContext,new Uint8Array(16));
- const header=packHeader(qa,klicensee,contentId),headerSha=(await sha1(header)).slice(3,19);
+ const header=packHeader(qa,klicensee),headerSha=(await sha1(header)).slice(3,19);
  const metadata=new Uint8Array(0x40),mv=new DataView(metadata.buffer);
  const values=[1,4,3,2,4,4,3,4,8,4,8];values.forEach((x,i)=>be(mv,i*4,x,32));
  be(mv,44,0,16);be(mv,46,0,16);mv.setFloat32(48,dataSize,false);be(mv,52,5,32);be(mv,56,4,32);be(mv,60,0x1061,16);be(mv,62,0,16);
