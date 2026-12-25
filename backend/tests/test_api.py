@@ -41,6 +41,15 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.json()["sector_size"], sector_size)
         self.assertTrue(response.json()["iso9660_detected"])
 
+    def test_extract_endpoint_rejects_image_without_supported_udf(self):
+        response = self.client.post(
+            "/api/v1/extract-disc-file",
+            data={"path": "GAME/HELLO.TXT"},
+            files={"file": ("plain.iso", bytes(2048 * 300), "application/octet-stream")},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("UDF", response.json()["detail"])
+
     def test_disc_image_upload_rejects_too_small_file(self):
         response = self.client.post(
             "/api/v1/inspect-disc-image",
