@@ -634,6 +634,29 @@ export default function App() {
     }catch(error){setNotice("تعذر إنشاء PKG محلياً: "+(error instanceof Error?error.message:"خطأ غير معروف"));}
     finally{setPackageBuilding(false);}
   };
+  const registerDiscProject = async (file: File, files: DiscFileItem[], extract: (path: string) => Promise<Uint8Array>) => {
+    const sfo = files.find(item => /(^|\/)PS3_GAME\/PARAM\.SFO$/i.test(item.path));
+    if (!sfo || sfo.size > 4 * 1024 * 1024) return "";
+    try {
+      const bytes = await extract(sfo.path);
+      const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      const metadata = parseSfo(buffer).values;
+      const titleId = String(metadata.TITLE_ID || "").trim().toUpperCase();
+      const title = String(metadata.TITLE || "").trim();
+      if (!/^[A-Z]{4}\d{5}$/.test(titleId)) return "";
+      const existing = projects.find(project => project.titleId.toUpperCase() === titleId);
+      if (existing) {
+        setActiveId(existing.id);
+        return " · تم التعرف على اللعبة: " + (title || existing.name) + " (" + titleId + ")، وتم فتح مشروعك السابق.";
+      }
+      const project = { ...blankProject(), name: title || file.name.replace(/\.iso$/i, ""), titleId };
+      save([project, ...projects]);
+      setActiveId(project.id);
+      return " · تم إنشاء مشروع اللعبة تلقائياً: " + project.name + " (" + titleId + ").";
+    } catch {
+      return "";
+    }
+  };
   const inspectFile = async (file: File) => {
     setDiscFile(null);
     setDiscEntries([]);
@@ -653,15 +676,18 @@ export default function App() {
       try {
         const local=await inspectIso9660(file);
         setDiscFile(file);
-        setDiscEntries(local.files.filter(item=>!item.isDirectory).map(item=>({path:item.path,size:item.size})));
-        result="تم فحص ISO-9660 محلياً داخل المتصفح دون خادم.\nاسم وحدة التخزين: "+local.volume_identifier+"\nعدد الملفات: "+local.files.filter(item=>!item.isDirectory).length.toLocaleString()+"\nحجم الكتل: 2048 بايت.\nلم يتم تعديل صورة ISO.";
+        const listedFiles=local.files.filter(item=>!item.isDirectory).map(item=>({path:item.path,size:item.size}));
+        setDiscEntries(listedFiles);
+        const projectInfo=await registerDiscProject(file,listedFiles,path=>extractIso9660File(file,path));
+        result="تم فحص ISO-9660 محلياً داخل المتصفح دون خادم.\nاسم وحدة التخزين: "+local.volume_identifier+"\nعدد الملفات: "+listedFiles.length.toLocaleString()+"\nحجم الكتل: 2048 بايت.\nلم يتم تعديل صورة ISO."+projectInfo;
       } catch(localError) {
         try {
           const udf=await inspectUdf(file);
           if(!udf.detected) throw new Error("لم يتم اكتشاف نظام UDF.");
           const flatten=(items:UdfItem[],prefix=""):DiscFileItem[]=>items.flatMap(item=>{const path=prefix?prefix+"/"+item.name:item.name;const own=!item.is_directory&&!item.is_deleted&&!item.is_parent&&item.file_entry_status==="parsed"&&item.file_type===5?[{path,size:item.size||0}]:[];return own.concat(flatten(item.children||[],path));});
           const files=flatten(udf.files);setDiscFile(file);setDiscEntries(files);
-          result="تم فحص UDF محلياً داخل المتصفح دون خادم.\\nالإصدار: "+(udf.revision||"غير محدد")+"\\nاسم وحدة التخزين: "+udf.volume_identifier+"\\nالحجم المنطقي: "+udf.logical_volume_identifier+"\\nعدد الملفات: "+files.length.toLocaleString()+"\\nلم يتم تعديل صورة ISO.";
+          const projectInfo=await registerDiscProject(file,files,path=>extractUdfFile(file,path));
+          result="تم فحص UDF محلياً داخل المتصفح دون خادم.\nالإصدار: "+(udf.revision||"غير محدد")+"\nاسم وحدة التخزين: "+udf.volume_identifier+"\nالحجم المنطقي: "+udf.logical_volume_identifier+"\nعدد الملفات: "+files.length.toLocaleString()+"\nلم يتم تعديل صورة ISO."+projectInfo;
         } catch(udfError) {
           if(!apiBase.trim()) result="تعذر فحص ISO-9660: "+(localError instanceof Error?localError.message:"غير مدعوم")+" · UDF: "+(udfError instanceof Error?udfError.message:"غير مدعوم")+".";
           else if(file.size>64*1024*1024*1024) result="حجم صورة ISO يتجاوز حد الرفع الحالي (64 GiB).";
