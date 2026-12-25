@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { parseSfo } from "./engines/sfo";
 import { inspectPsarc, extractPsarcFile, rebuildPsarc } from "./engines/psarc";
 import { inspectIso9660, extractIso9660File } from "./engines/iso9660";
+import { buildDebugGameDataPatchPkg } from "./engines/pkg";
 import {
   Activity, Archive, ArrowDownToLine, ArrowUpFromLine, BookOpen, Check,
   ChevronLeft, CircleHelp, FileJson, FileText, FolderKanban,
@@ -460,54 +461,26 @@ export default function App() {
   };
   const buildTranslationPackage = async () => {
     if (!active) { setNotice("أنشئ أو اختر مشروع لعبة أولاً."); return; }
-    if (!apiBase.trim()) { setNotice("أدخل عنوان محرك المعالجة من صفحة فاحص الملفات أولاً."); return; }
     if (!/^[A-Z0-9]{9}$/i.test(active.titleId)) { setNotice("أدخل Title ID صحيحاً من 9 أحرف أو أرقام في بيانات المشروع."); return; }
-    const allResources = active.resources || [];
-    const readyPsarc = rebuiltPsarcFile && rebuiltPsarcProjectId === active.id && isPkgResourcePath(rebuiltPsarcPath)
-      ? { path: rebuiltPsarcPath, file: rebuiltPsarcFile } : null;
-    const resources = allResources.filter(resource => isPkgResourcePath(resource.path) && resource.path !== readyPsarc?.path);
-    const packageItems: { path: string; resource?: GameResource; file?: File }[] = resources.map(resource => ({ path: resource.path, resource }));
-    if (readyPsarc) packageItems.push({ path: readyPsarc.path, file: readyPsarc.file });
-    if (!packageItems.length) { setNotice("لا توجد ملفات مؤهلة. أضف ملفات داخل PS3_GAME/USRDIR أو أعد بناء PSARC أولاً."); return; }
-    const duplicatePaths = packageItems.filter((item, index) => packageItems.findIndex(other => other.path === item.path) !== index);
-    if (duplicatePaths.length) { setNotice("توجد مسارات ملفات مكررة. احذف النسخ المكررة قبل بناء الحزمة."); return; }
+    const allResources=active.resources||[];
+    const readyPsarc=rebuiltPsarcFile&&rebuiltPsarcProjectId===active.id&&isPkgResourcePath(rebuiltPsarcPath)?{path:rebuiltPsarcPath,file:rebuiltPsarcFile}:null;
+    const resources=allResources.filter(resource=>isPkgResourcePath(resource.path)&&resource.path!==readyPsarc?.path);
+    const items:{path:string;data:Uint8Array}[]=[];
+    for(const resource of resources)items.push({path:resource.path,data:encodeResourceBytes(resource)});
+    if(readyPsarc)items.push({path:readyPsarc.path,data:new Uint8Array(await readyPsarc.file.arrayBuffer())});
+    if(!items.length){setNotice("لا توجد ملفات مؤهلة. أضف ملفات داخل PS3_GAME/USRDIR أو أعد بناء PSARC أولاً.");return;}
+    const duplicate=items.some((item,index)=>items.findIndex(other=>other.path===item.path)!==index);
+    if(duplicate){setNotice("توجد مسارات ملفات مكررة. احذف النسخ المكررة قبل بناء الحزمة.");return;}
     setPackageBuilding(true);
-    try {
-      const form = new FormData();
-      form.append("title_id", active.titleId);
-      for (const item of packageItems) {
-        let upload: Blob;
-        if (item.file) upload = item.file;
-        else {
-          const encoded = encodeResourceBytes(item.resource as GameResource);
-          upload = new Blob([encoded.buffer as ArrayBuffer], { type: "application/octet-stream" });
-        }
-        form.append("paths", item.path);
-        form.append("files", upload, item.path.split("/").pop() || "resource.dat");
-      }
-      const response = await apiFetch(apiBase.replace(/\/+$/, "") + "/api/v1/build-translation-pkg", { method: "POST", body: form });
-      if (!response.ok) {
-        let message = "تعذر إنشاء حزمة PKG";
-        try { const error = await response.json(); message = error.detail || message; } catch { /* keep generic error */ }
-        throw new Error(message);
-      }
-      const blob = await response.blob();
-      const signature = new Uint8Array(await blob.slice(0,4).arrayBuffer());
-      if (signature.length !== 4 || signature[0] !== 0x7f || signature[1] !== 0x50 || signature[2] !== 0x4b || signature[3] !== 0x47) {
-        throw new Error("استجابة الخادم ليست ملف PKG صالح البنية.");
-      }
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = active.titleId.toUpperCase() + "-ARABIC-PATCH.pkg";
-      anchor.click();
-      URL.revokeObjectURL(url);
-      setNotice("تم إنشاء حزمة التحديث التجريبية وتنزيلها. " + (readyPsarc ? "تم تضمين أرشيف PSARC المعاد بناؤه. " : "") + "اختبرها على نسخة احتياطية متوافقة قبل التثبيت.");
-    } catch (error) {
-      setNotice("تعذر إنشاء PKG: " + (error instanceof Error ? error.message : "خطأ غير معروف"));
-    } finally {
-      setPackageBuilding(false);
-    }
+    try{
+      const output=await buildDebugGameDataPatchPkg(active.titleId,items);
+      if(output.length<0x1a0||output[0]!==0x7f||output[1]!==0x50||output[2]!==0x4b||output[3]!==0x47)throw new Error("فشل التحقق الأساسي من بنية ملف PKG.");
+      const blob=new Blob([output.buffer as ArrayBuffer],{type:"application/octet-stream"});
+      const url=URL.createObjectURL(blob),anchor=document.createElement("a");
+      anchor.href=url;anchor.download=active.titleId.toUpperCase()+"-ARABIC-PATCH.pkg";anchor.click();URL.revokeObjectURL(url);
+      setNotice("تم إنشاء حزمة Debug GameData محلياً في المتصفح وتنزيلها. "+(readyPsarc?"تم تضمين أرشيف PSARC المعاد بناؤه. ":"")+"اختبرها على نسخة احتياطية متوافقة قبل التثبيت.");
+    }catch(error){setNotice("تعذر إنشاء PKG محلياً: "+(error instanceof Error?error.message:"خطأ غير معروف"));}
+    finally{setPackageBuilding(false);}
   };
   const inspectFile = async (file: File) => {
     setDiscFile(null);
