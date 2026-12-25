@@ -95,7 +95,7 @@ def _parse_udf_descriptor(block: bytes, sector_number: int) -> dict:
             "kind": "primary-volume-descriptor",
             "volume_identifier": _decode_dstring(block[24:56]),
             "volume_sequence_number": struct.unpack_from("<H", block, 56)[0],
-            "primary_volume_descriptor_number": struct.unpack_from("<I", block, icon),
+            "primary_volume_descriptor_number": struct.unpack_from("<I", block, 20),
         })
     elif tag_id == 5:  # Partition Descriptor
         record.update({
