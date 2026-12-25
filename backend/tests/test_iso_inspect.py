@@ -359,5 +359,38 @@ class DiscImageInspectionTests(unittest.TestCase):
         self.assertEqual(warnings, [])
 
 
+    def test_extracts_extended_file_extents_without_recorded_padding(self):
+        image = bytearray(SECTOR_SIZE * 600)
+        vrs = memoryview(image)[16 * SECTOR_SIZE:19 * SECTOR_SIZE]
+        vrs[1:6] = b"BEA01"
+        vrs[SECTOR_SIZE + 1:SECTOR_SIZE + 6] = b"NSR03"
+        vrs[2 * SECTOR_SIZE + 1:2 * SECTOR_SIZE + 6] = b"TEA01"
+        image[256 * SECTOR_SIZE:257 * SECTOR_SIZE] = make_udf_anchor()
+        for index, tag_id in enumerate((1, 5, 6, 8)):
+            sector = 300 + index
+            image[sector * SECTOR_SIZE:(sector + 1) * SECTOR_SIZE] = make_vds_descriptor(tag_id, sector)
+        image[402 * SECTOR_SIZE:403 * SECTOR_SIZE] = make_file_set_descriptor()
+        directory_data = make_file_identifier_descriptor("EXTENDED.TXT", 0, 6)
+        image[403 * SECTOR_SIZE:404 * SECTOR_SIZE] = make_root_file_entry(len(directory_data))
+        image[404 * SECTOR_SIZE:404 * SECTOR_SIZE + len(directory_data)] = directory_data
+        file_entry = bytearray(SECTOR_SIZE)
+        file_entry[25] = 5
+        struct.pack_into("<H", file_entry, 30, 2)
+        struct.pack_into("<Q", file_entry, 56, 8)
+        struct.pack_into("<Q", file_entry, 64, 2)
+        struct.pack_into("<I", file_entry, 168, 0)
+        struct.pack_into("<I", file_entry, 172, 40)
+        struct.pack_into("<IIIIH", file_entry, 176, 8, 8, 4, 7, 0)
+        struct.pack_into("<IIIIH", file_entry, 196, 4, 4, 4, 8, 0)
+        set_tag(file_entry, 261, 6, 200)
+        image[406 * SECTOR_SIZE:407 * SECTOR_SIZE] = file_entry
+        image[407 * SECTOR_SIZE:407 * SECTOR_SIZE + 8] = b"ABCDPAD!"
+        image[408 * SECTOR_SIZE:408 * SECTOR_SIZE + 4] = b"EFGH"
+        from app.iso_inspect import extract_disc_file
+        payload, filename = extract_disc_file(io.BytesIO(image), "EXTENDED.TXT")
+        self.assertEqual(payload, b"ABCDEFGH")
+        self.assertEqual(filename, "EXTENDED.TXT")
+
+
 if __name__ == "__main__":
     unittest.main()
