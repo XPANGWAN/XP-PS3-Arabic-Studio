@@ -288,8 +288,16 @@ export default function App() {
     }
     if (rejected.length) setNotice((added.length ? "أضيفت " + added.length + " ملفات. " : "") + "تم تخطي " + rejected.length + " ملفات بسبب الصيغة أو الحجم أو نوع الملف غير المدعوم.");
   };
+  const invalidateRebuiltPsarcIfNeeded = (resource: GameResource | undefined) => {
+    if (resource && rebuiltPsarcFile && rebuiltPsarcProjectId === active?.id &&
+        resource.path.startsWith("PSARC::" + rebuiltPsarcPath + "::")) {
+      setRebuiltPsarcFile(null);
+      setRebuiltPsarcProjectId("");
+    }
+  };
   const updateResource = (id: string, content: string) => {
     if (!active) return;
+    invalidateRebuiltPsarcIfNeeded((active.resources || []).find(resource => resource.id === id));
     updateActive({ resources: (active.resources || []).map(resource => resource.id === id ? { ...resource, content } : resource) });
   };
   const exportResource = (resource: GameResource) => {
@@ -304,10 +312,12 @@ export default function App() {
   };
   const updateResourceEncoding = (id: string, encoding: TextEncoding) => {
     if (!active) return;
+    invalidateRebuiltPsarcIfNeeded((active.resources || []).find(resource => resource.id === id));
     updateActive({ resources: (active.resources || []).map(resource => resource.id === id ? { ...resource, encoding } : resource) });
   };
   const removeResource = (id: string) => {
     if (!active) return;
+    invalidateRebuiltPsarcIfNeeded((active.resources || []).find(resource => resource.id === id));
     updateActive({ resources: (active.resources || []).filter(resource => resource.id !== id) });
   };
   const importProject = async (file: File) => {
@@ -354,6 +364,10 @@ export default function App() {
         : { id: uid(), path, content: bytesToBase64(new Uint8Array(buffer)), encoding: "binary-base64" as const };
       const storeLimit = decoded ? 1024 * 1024 : 512 * 1024;
       if (active && blob.size <= storeLimit && usedBytes + blob.size <= 3 * 1024 * 1024) {
+        if (rebuiltPsarcFile && resource.path.startsWith("PSARC::" + rebuiltPsarcPath + "::")) {
+          setRebuiltPsarcFile(null);
+          setRebuiltPsarcProjectId("");
+        }
         updateActive({ resources: [...currentResources, resource] });
         setNotice((decoded ? "تم استخراج النص وإضافته إلى المحرر: " : "تم استخراج المورد الثنائي وحفظه كما هو: ") + path);
       } else {
