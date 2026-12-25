@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { parseSfo } from "./engines/sfo";
 import {
   Activity, Archive, ArrowDownToLine, ArrowUpFromLine, BookOpen, Check,
   ChevronLeft, CircleHelp, FileJson, FileText, FolderKanban,
@@ -609,25 +610,12 @@ export default function App() {
         }
       }
     } else if (lower.endsWith(".sfo")) {
-      if (!apiBase.trim()) {
-        result = "ملف PARAM.SFO معروف. أدخل عنوان محرك المعالجة أدناه لتشغيل محلل SFO للقراءة فقط.";
-      } else if (file.size > 4 * 1024 * 1024) {
-        result = "حجم PARAM.SFO يتجاوز حد المعالجة الحالي (4 MiB).";
-      } else {
-        try {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          let binary = "";
-          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          const response = await apiFetch(apiBase.replace(/\/+$/, "") + "/api/v1/inspect-sfo", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ content_base64: btoa(binary) })
-          });
-          const payload = await response.json();
-          if (!response.ok) throw new Error(payload.detail || "تعذر تحليل الملف");
-          result = "نجح تحليل PARAM.SFO للقراءة فقط. عدد الحقول: " + payload.entry_count + "\n" + JSON.stringify(payload.values, null, 2);
-        } catch (error) {
-          result = "تعذر الاتصال بمحرك المعالجة أو تحليل الملف: " + (error instanceof Error ? error.message : "خطأ غير معروف");
-        }
+      try {
+        if (file.size > 4 * 1024 * 1024) throw new Error("حجم PARAM.SFO يتجاوز حد المعالجة الحالي (4 MiB).");
+        const payload = parseSfo(await file.arrayBuffer());
+        result = "نجح تحليل PARAM.SFO محلياً داخل المتصفح. عدد الحقول: " + payload.entry_count + "\n" + JSON.stringify(payload.values, null, 2);
+      } catch (error) {
+        result = "تعذر تحليل PARAM.SFO: " + (error instanceof Error ? error.message : "ملف غير صالح");
       }
     } else if (lower.endsWith(".psarc")) {
       result = "أرشيف PSARC: افتح صفحة أرشيف PSARC لتحليل المحتويات واستخراج الملفات المدعومة وإعادة البناء.";
