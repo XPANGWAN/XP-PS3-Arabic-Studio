@@ -14,6 +14,8 @@ SECTOR_SIZE = 2048
 MAX_DESCRIPTOR_SECTORS = 32
 MAX_VDS_BYTES = 4 * 1024 * 1024
 MAX_VDS_DESCRIPTORS = 2048
+MAX_DIRECTORY_BYTES = 4 * 1024 * 1024
+MAX_DIRECTORY_ENTRIES = 10000
 
 
 class DiscImageError(ValueError):
@@ -427,6 +429,144 @@ def _inspect_root_file_entry(
     return result
 
 
+
+def _decode_cs0_identifier(value: bytes) -> str:
+    if not value:
+        return ""
+    compression, payload = value[0], value[1:]
+    if compression == 8:
+        return payload.decode("latin-1", errors="replace")
+    if compression == 16:
+        return payload.decode("utf-16-be", errors="replace")
+    return ""
+
+
+def _read_root_directory_extents(
+    stream: BinaryIO,
+    total_sectors: int,
+    logical_volume: dict,
+    partitions: list[dict],
+    root_icb: dict,
+    root_entry: dict,
+) -> tuple[list[tuple[int, bytes]], list[str]]:
+    chunks = []
+    warnings = []
+    if root_entry.get("allocation_descriptor_type") == 3:
+        warnings.append("Embedded directory data is recognized but FID parsing is deferred")
+        return chunks, warnings
+    if root_entry.get("allocation_descriptor_type") not in (0, 1, 2):
+        warnings.append("Directory allocation descriptor format is not supported for reading")
+        return chunks, warnings
+    remaining = root_entry.get("information_length", 0)
+    if remaining > MAX_DIRECTORY_BYTES:
+        warnings.append("Directory information length exceeds the 4 MiB safety limit")
+        return chunks, warnings
+
+    for descriptor in root_entry.get("allocation_descriptors", []):
+        if remaining <= 0:
+            break
+        if descriptor["extent_type"] != 0:
+            warnings.append("A directory extent is not recorded; it was not read")
+            continue
+        length = min(descriptor["length_bytes"], remaining)
+        if length <= 0:
+            continue
+        map_index = descriptor["partition_reference"]
+        maps = logical_volume.get("partition_maps", [])
+        if map_index >= len(maps) or maps[map_index].get("kind") != "type-1-physical":
+            warnings.append("A directory extent references an unsupported partition map")
+            continue
+        partition_number = maps[map_index]["partition_number"]
+        partition = next((item for item in partitions if item["partition_number"] == partition_number), None)
+        if partition is None:
+            warnings.append("A directory extent references an unresolved partition")
+            continue
+        location = descriptor["location_block"]
+        blocks = math.ceil(length / SECTOR_SIZE)
+        if location + blocks > partition["partition_length_sectors"]:
+            warnings.append("A directory extent crosses its partition boundary")
+            continue
+        physical_sector = partition["partition_start_sector"] + location
+        if physical_sector + blocks > total_sectors:
+            warnings.append("A directory extent points outside the image")
+            continue
+        stream.seek(physical_sector * SECTOR_SIZE)
+        data = stream.read(length)
+        if len(data) != length:
+            warnings.append("A directory extent could not be read completely")
+            continue
+        chunks.append((location, data))
+        remaining -= length
+    if remaining > 0:
+        warnings.append("The available recorded extents do not cover the directory information length")
+    return chunks, warnings
+
+
+def _parse_file_identifier_descriptors(chunks: list[tuple[int, bytes]]) -> tuple[list[dict], list[str]]:
+    entries = []
+    warnings = []
+    for base_block, data in chunks:
+        offset = 0
+        while offset < len(data):
+            block_offset = offset % SECTOR_SIZE
+            block_remaining = SECTOR_SIZE - block_offset
+            if block_remaining < 38:
+                offset += block_remaining
+                continue
+            if not any(data[offset:offset + block_remaining]):
+                offset += block_remaining
+                continue
+            padded = bytearray(SECTOR_SIZE)
+            sample = data[offset:offset + min(SECTOR_SIZE, len(data) - offset)]
+            padded[:len(sample)] = sample
+            tag = _descriptor_tag(bytes(padded))
+            if not tag or not tag.get("valid") or tag.get("tag_id") != 257:
+                warnings.append("Directory stream contains an invalid or unexpected descriptor")
+                break
+            descriptor_length = 16 + tag["descriptor_crc_length"]
+            if descriptor_length < 38 or descriptor_length > block_remaining:
+                warnings.append("File Identifier Descriptor length is outside its logical block")
+                break
+            if not tag.get("descriptor_crc_valid"):
+                warnings.append("A File Identifier Descriptor failed CRC validation")
+                offset += (descriptor_length + 3) & ~3
+                continue
+            expected_location = base_block + (offset // SECTOR_SIZE)
+            if tag.get("location") != expected_location:
+                warnings.append("A File Identifier Descriptor has a mismatched tag location")
+                offset += (descriptor_length + 3) & ~3
+                continue
+            file_version = struct.unpack_from("<H", padded, 16)[0]
+            characteristics = padded[18]
+            identifier_length = padded[19]
+            icb_length, icb_location, icb_partition = struct.unpack_from("<IIH", padded, 20)
+            implementation_length = struct.unpack_from("<H", padded, 36)[0]
+            identifier_start = 38 + implementation_length
+            if identifier_start + identifier_length > descriptor_length:
+                warnings.append("File Identifier Descriptor name exceeds its declared length")
+                break
+            identifier = bytes(padded[identifier_start:identifier_start + identifier_length])
+            entries.append({
+                "name": _decode_cs0_identifier(identifier),
+                "file_version": file_version,
+                "characteristics": characteristics,
+                "is_directory": bool(characteristics & 0x02),
+                "is_deleted": bool(characteristics & 0x04),
+                "is_parent": bool(characteristics & 0x08),
+                "icb": {
+                    "length_bytes": icb_length & 0x3FFFFFFF,
+                    "extent_type": icb_length >> 30,
+                    "location_block": icb_location,
+                    "partition_reference": icb_partition,
+                },
+            })
+            if len(entries) >= MAX_DIRECTORY_ENTRIES:
+                warnings.append("Directory entry count reached the 10,000-entry safety limit")
+                return entries, warnings
+            offset += (descriptor_length + 3) & ~3
+    return entries, warnings
+
+
 def inspect_disc_image(stream: BinaryIO) -> dict:
     """Inspect a seekable image stream without loading the full image into RAM."""
     try:
@@ -544,4 +684,13 @@ def inspect_disc_image(stream: BinaryIO) -> dict:
                     stream, total_sectors, logical_volume, result["udf"]["partition_descriptors"],
                     fsd["root_directory_icb"]
                 )
+                root_entry = result["udf"]["root_directory_file_entry"]
+                if root_entry.get("status") == "parsed":
+                    chunks, directory_warnings = _read_root_directory_extents(
+                        stream, total_sectors, logical_volume, result["udf"]["partition_descriptors"],
+                        fsd["root_directory_icb"], root_entry
+                    )
+                    entries, parse_warnings = _parse_file_identifier_descriptors(chunks)
+                    root_entry["directory_entries"] = entries
+                    root_entry["directory_warnings"] = directory_warnings + parse_warnings
     return result
