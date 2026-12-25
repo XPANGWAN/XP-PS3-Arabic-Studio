@@ -41,11 +41,12 @@ type DiscFileItem = { path: string; size: number };
 type DiscDirectoryEntry = { name: string; is_directory?: boolean; is_deleted?: boolean; is_parent?: boolean; child_file_entry_status?: string; file_entry?: { file_type?: number; information_length?: number }; children?: DiscDirectoryEntry[] };
 const flattenDiscFiles = (entries: DiscDirectoryEntry[], prefix = ""): DiscFileItem[] => entries.flatMap(item => { const path = prefix ? prefix + "/" + item.name : item.name; const own = !item.is_directory && !item.is_deleted && !item.is_parent && item.child_file_entry_status === "parsed" && item.file_entry?.file_type === 5 ? [{ path, size: item.file_entry.information_length || 0 }] : []; return own.concat(flattenDiscFiles(item.children || [], path)); });
 const isPkgResourcePath = (value: string): boolean => {
-  const path = value.startsWith("PS3_GAME/") ? value.slice(9) : value;
+  const hasDiscPrefix = value.slice(0, 9).toLowerCase() === "ps3_game/";
+  const path = hasDiscPrefix ? value.slice(9) : value;
   const parts = path.split("/");
   const filename = (parts[parts.length - 1] || "").toLowerCase();
   return parts.length >= 2 && parts[0].toLowerCase() === "usrdir" &&
-    parts.every(part => !!part && part !== "." && part !== ".." && !part.includes("\\\\")) &&
+    parts.every(part => !!part && part !== "." && part !== ".." && !part.includes(String.fromCharCode(92))) &&
     filename !== "eboot.bin" && !/\.(self|sprx|edat|rap|rif|pkg|iso)$/i.test(filename);
 };
 type Project = {
