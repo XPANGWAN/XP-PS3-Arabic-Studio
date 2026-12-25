@@ -156,13 +156,13 @@ export default function App() {
           const bytes = new Uint8Array(await file.arrayBuffer());
           let binary = "";
           for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-          const response = await fetch(apiBase.replace(/\\/+$/, "") + "/api/v1/inspect-sfo", {
+          const response = await fetch(apiBase.replace(/\/+$/, "") + "/api/v1/inspect-sfo", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ content_base64: btoa(binary) })
           });
           const payload = await response.json();
           if (!response.ok) throw new Error(payload.detail || "تعذر تحليل الملف");
-          result = "نجح تحليل PARAM.SFO للقراءة فقط. عدد الحقول: " + payload.entry_count + "\\n" + JSON.stringify(payload.values, null, 2);
+          result = "نجح تحليل PARAM.SFO للقراءة فقط. عدد الحقول: " + payload.entry_count + "\n" + JSON.stringify(payload.values, null, 2);
         } catch (error) {
           result = "تعذر الاتصال بمحرك المعالجة أو تحليل الملف: " + (error instanceof Error ? error.message : "خطأ غير معروف");
         }
