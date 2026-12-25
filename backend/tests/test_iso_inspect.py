@@ -36,7 +36,8 @@ def make_vds_descriptor(tag_id, sector):
         struct.pack_into("<I", block, 192, 10000)
         set_tag(block, tag_id, sector, 196)
     elif tag_id == 6:
-        block[84:94] = b"XP LOGICAL"\n        block[211] = 8
+        block[84:94] = b"XP LOGICAL"
+        block[211] = 8
         struct.pack_into("<I", block, 212, SECTOR_SIZE)
         struct.pack_into("<IIH", block, 248, SECTOR_SIZE, 2, 0)
         struct.pack_into("<II", block, 264, 6, 1)
