@@ -31,7 +31,8 @@ uvicorn app.main:app --reload
 6. Resolves and validates the File Set Descriptor (FSD) through its physical partition map, then reports the file-set identifier and root-directory ICB reference.
 7. Validates the root directory File Entry / Extended File Entry and parses bounded short, long, and extended allocation descriptor records.
 8. Reads recorded directory extents through supported Type 1 physical maps and parses File Identifier Descriptors (FID), validating tag CRC, logical location, record boundaries, and CS0 names.
-9. Reads child File Entry / Extended File Entry metadata, including file type and information length.\n10. Traverses child directories with an eight-level depth limit, a visited-ICB loop guard, and a 10,000-entry global budget.
+9. Reads child File Entry / Extended File Entry metadata, including file type and information length.
+10. Traverses child directories with an eight-level depth limit, a visited-ICB loop guard, and a 10,000-entry global budget.
 
 This is **not** yet a complete UDF 2.50 filesystem reader. It does not extract file contents, decrypt content, or modify an image. FSD, ICB, and directory extent resolution currently support only 2048-byte logical blocks and Type 1 physical partition maps. Directory data is capped at 4 MiB, recursion at eight levels, and total FID records at 10,000. Non-recorded and continuation extents are not yet followed. Synthetic tests cover descriptor parsing, partition mapping, FSD/root ICB resolution, FID names, child file metadata, and loop protection. Compatibility with real PS3 retail images remains unverified until tested with lawful user-owned samples.
 
